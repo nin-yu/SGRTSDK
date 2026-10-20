@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    KvSample —— KvProcessing.dll 的 C# P/Invoke 示例
+    依据：docs/sdk_integration_plan.md §9.1 / §9.3-2
+
+    运行：构建后把 out\SGRTSdk\bin\x64 加入 PATH（或把 exe 拷到该目录），再执行 KvSample.exe
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <AssemblyName>KvSample</AssemblyName>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <EnableDefaultCompileItems>true</EnableDefaultCompileItems>
+  </PropertyGroup>
+
+  <!-- WpfProcessor / WpfSmoke 是独立的 WPF 工程，不参与控制台示例的编译 -->
+  <ItemGroup>
+    <Compile Remove="WpfProcessor/**/*.cs" />
+    <Compile Remove="WpfSmoke/**/*.cs" />
+  </ItemGroup>
+
+</Project>

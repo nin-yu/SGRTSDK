@@ -1,0 +1,32 @@
+# generated package
+out/
+
+# native build output (KvProcessing.dll / test exes)
+build/
+
+# qmake artifacts inside native projects
+native/**/Makefile
+native/**/Makefile.Debug
+native/**/Makefile.Release
+native/**/.qmake.stash
+native/**/obj/
+native/**/obj_*/
+native/**/moc/
+native/**/rcc/
+native/**/debug/
+native/**/release/
+
+# local overrides
+scripts/env.local.bat
+
+# build/IDE artifacts
+*.obj
+*.pdb
+*.ilk
+*.exp
+*.log
+.vs/
+
+# C# build artifacts
+bin/
+obj/

@@ -1,0 +1,91 @@
+#include "bps_callback_registry.h"
+
+int BpsCallbackRegistry::addCloud(BpsCloudCallback cb, void* userData)
+{
+    if (!cb) {
+        return -1;
+    }
+    std::lock_guard<std::mutex> lock(m_mutex);
+    const int id = m_nextId++;
+    m_cloud.push_back(CloudEntry{id, cb, userData});
+    return id;
+}
+
+int BpsCallbackRegistry::addStatus(BpsStatusCallback cb, void* userData)
+{
+    if (!cb) {
+        return -1;
+    }
+    std::lock_guard<std::mutex> lock(m_mutex);
+    const int id = m_nextId++;
+    m_status.push_back(StatusEntry{id, cb, userData});
+    return id;
+}
+
+bool BpsCallbackRegistry::removeCloud(int subscriptionId)
+{
+    std::lock_guard<std::mutex> lock(m_mutex);
+    for (auto it = m_cloud.begin(); it != m_cloud.end(); ++it) {
+        if (it->id == subscriptionId) {
+            m_cloud.erase(it);
+            return true;
+        }
+    }
+    return false;
+}
+
+bool BpsCallbackRegistry::removeStatus(int subscriptionId)
+{
+    std::lock_guard<std::mutex> lock(m_mutex);
+    for (auto it = m_status.begin(); it != m_status.end(); ++it) {
+        if (it->id == subscriptionId) {
+            m_status.erase(it);
+            return true;
+        }
+    }
+    return false;
+}
+
+void BpsCallbackRegistry::clear()
+{
+    std::lock_guard<std::mutex> lock(m_mutex);
+    m_cloud.clear();
+    m_status.clear();
+}
+
+void BpsCallbackRegistry::emitCloud(BpsHandle h, const float* xyz, int count, double fps)
+{
+    std::vector<CloudEntry> snapshot;
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        snapshot = m_cloud;
+    }
+    // 不持锁调用用户回调
+    for (const auto& e : snapshot) {
+        e.cb(h, xyz, count, fps, e.userData);
+    }
+}
+
+void BpsCallbackRegistry::emitStatus(BpsHandle h, int code, const char* msg)
+{
+    std::vector<StatusEntry> snapshot;
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        snapshot = m_status;
+    }
+    for (const auto& e : snapshot) {
+        e.cb(h, code, msg ? msg : "", e.userData);
+    }
+}
+
+size_t BpsCallbackRegistry::cloudCount() const
+{
+    std::lock_guard<std::mutex> lock(m_mutex);
+    return m_cloud.size();
+}
+
+size_t BpsCallbackRegistry::statusCount() const
+{
+    std::lock_guard<std::mutex> lock(m_mutex);
+    return m_status.size();
+}
