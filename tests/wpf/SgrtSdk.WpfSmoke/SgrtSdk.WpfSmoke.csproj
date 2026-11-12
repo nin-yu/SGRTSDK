@@ -3,11 +3,14 @@
     <OutputType>Exe</OutputType>
     <TargetFramework>net8.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
-    <Nullable>disable</Nullable>
+    <AssemblyName>SgrtSdk.WpfSmoke</AssemblyName>
+    <RootNamespace>SgrtSdk.WpfSmoke</RootNamespace>
+    <Nullable>enable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
     <PlatformTarget>x64</PlatformTarget>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="..\WpfProcessor\KvProcessor.csproj" />
+    <ProjectReference Include="..\..\..\csharp\src\SgrtSdk.Wpf\SgrtSdk.Wpf.csproj" />
   </ItemGroup>
 </Project>

@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    SgrtSdk.Wpf —— 原生回调 / BitmapSource 与 WPF 之间的薄适配层。
+    只依赖 SgrtSdk 托管库与 WPF；不复制任何 ABI 定义。
+    宿主进程必须是 x64。
+  -->
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <OutputType>Library</OutputType>
+    <AssemblyName>SgrtSdk.Wpf</AssemblyName>
+    <RootNamespace>SgrtSdk.Wpf</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <PlatformTarget>x64</PlatformTarget>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);1591;1573</NoWarn>
+    <Version>1.0.0</Version>
+    <AssemblyVersion>1.0.0.0</AssemblyVersion>
+    <FileVersion>1.0.0.0</FileVersion>
+    <Description>SGRTSdk WPF adapters: BitmapSource to kV session, native callbacks to Dispatcher.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\SgrtSdk\SgrtSdk.csproj" />
+  </ItemGroup>
+
+</Project>

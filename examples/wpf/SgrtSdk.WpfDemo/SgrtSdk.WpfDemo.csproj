@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    最小 WPF 示例：一个按钮处理合成 kV 图，一个按钮枚举 BPS 相机。
+    原生 DLL 通过 PATH 解析；运行前把 out\SGRTSdk\bin\x64 加入 PATH。
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <AssemblyName>SgrtSdk.WpfDemo</AssemblyName>
+    <RootNamespace>SgrtSdk.WpfDemo</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <PlatformTarget>x64</PlatformTarget>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\csharp\src\SgrtSdk.Wpf\SgrtSdk.Wpf.csproj" />
+  </ItemGroup>
+
+  <!-- 若本机构建目录里已有原生 DLL，构建后一并拷到输出目录，便于直接运行 -->
+  <Target Name="CopyNativeDlls" AfterTargets="Build"
+          Condition="Exists('..\..\..\build\release\KvProcessing.dll')">
+    <ItemGroup>
+      <NativeRuntime Include="..\..\..\build\release\BPSSDK.dll" />
+      <NativeRuntime Include="..\..\..\build\release\RegistrationDLL.dll" />
+      <NativeRuntime Include="..\..\..\build\release\KvProcessing.dll" />
+    </ItemGroup>
+    <Copy SourceFiles="@(NativeRuntime)" DestinationFolder="$(OutDir)"
+          SkipUnchangedFiles="true" ContinueOnError="true" />
+  </Target>
+
+</Project>

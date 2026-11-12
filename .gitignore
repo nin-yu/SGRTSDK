@@ -16,6 +16,16 @@ native/**/rcc/
 native/**/debug/
 native/**/release/
 
+# qmake artifacts in test projects (consumer_qmake)
+tests/**/Makefile
+tests/**/Makefile.Debug
+tests/**/Makefile.Release
+tests/**/.qmake.stash
+tests/**/obj/
+tests/**/moc/
+tests/**/debug/
+tests/**/release/
+
 # local overrides
 scripts/env.local.bat
 

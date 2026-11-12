@@ -22,6 +22,11 @@ REM -- outputs: build artifacts in build/release, package in out/SGRTSdk --
 if not defined SGRT_BUILD_DIR set "SGRT_BUILD_DIR=%SGRT_ROOT%\build\release"
 if not defined SGRT_OUT_DIR set "SGRT_OUT_DIR=%SGRT_ROOT%\out\SGRTSdk"
 
+REM -- public headers + managed layer --
+if not defined SGRT_INCLUDE_DIR set "SGRT_INCLUDE_DIR=%SGRT_ROOT%\include\sgrt"
+if not defined SGRT_CSHARP_DIR set "SGRT_CSHARP_DIR=%SGRT_ROOT%\csharp"
+if not defined SGRT_MANAGED_OUT set "SGRT_MANAGED_OUT=%SGRT_CSHARP_DIR%\src"
+
 REM -- SDK projects: shells here, algorithm sources stay in dev platforms --
 if not defined SGRT_NATIVE_DIR set "SGRT_NATIVE_DIR=%SGRT_ROOT%\native"
 if not defined SGRT_SDK_BPS_DIR set "SGRT_SDK_BPS_DIR=%SGRT_NATIVE_DIR%\bps"

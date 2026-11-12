@@ -42,6 +42,7 @@ REG_ROOT = $$SGRT_MONOBPS_ROOT/Shared/RegistrationPanel
 }
 
 INCLUDEPATH += $$REG_ROOT          # registration_engine.h
+INCLUDEPATH += $$PWD/../../include/sgrt/registration
 
 # ── 源文件 ──
 SOURCES += \
@@ -49,9 +50,9 @@ SOURCES += \
     c_api/registration_c_api.cpp
 
 HEADERS += \
-    RegistrationDLL_exports.h \
+    $$PWD/../../include/sgrt/registration/RegistrationDLL_exports.h \
     $$REG_ROOT/registration_engine.h \
-    c_api/registration_c_api.h
+    $$PWD/../../include/sgrt/registration/registration_c_api.h
 
 # ── Eigen ──
 INCLUDEPATH += E:/PCL1.15.1/3rdParty/Eigen/eigen3

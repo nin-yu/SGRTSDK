@@ -4,19 +4,24 @@ chcp 65001 >nul 2>&1
 call "%~dp0_env.bat"
 
 set "PKG_BIN=%SGRT_OUT_DIR%\bin\x64"
-set "VERIFY=%SGRT_OUT_DIR%\verify"
+set "WPFSMOKE=%SGRT_ROOT%\tests\wpf\SgrtSdk.WpfSmoke\bin\Release\net8.0-windows\SgrtSdk.WpfSmoke.exe"
 
-if not exist "%VERIFY%\WpfSmoke.exe" (
-    echo [INFO] WpfSmoke not staged, running verify_native.bat first
-    call "%~dp0verify_native.bat"
-    if errorlevel 1 exit /b 1
+if not exist "%PKG_BIN%\KvProcessing.dll" (
+    echo [ERROR] package not found: %PKG_BIN%
+    echo run scripts\build_native.bat and scripts\package_sdk.bat first
+    exit /b 1
+)
+
+set "Platform="
+if not exist "%WPFSMOKE%" (
+    echo [INFO] building managed apps
+    dotnet build "%SGRT_CSHARP_DIR%\SgrtSdk.sln" -c Release --nologo || exit /b 1
+    dotnet build "%SGRT_ROOT%\tests\wpf\SgrtSdk.WpfSmoke\SgrtSdk.WpfSmoke.csproj" -c Release --nologo || exit /b 1
 )
 
 set "PATH=%PKG_BIN%;%SGRT_QT_BIN%;%PATH%"
-pushd "%VERIFY%"
-WpfSmoke.exe
+"%WPFSMOKE%"
 set "RC=%ERRORLEVEL%"
-popd
 if not "%RC%"=="0" exit /b %RC%
 
 if defined SGRT_WPF_APP (

@@ -31,7 +31,7 @@ isEmpty(SGRT_MONOBPS_ROOT) {
     error("BpsSdkTestApp.pro: cannot resolve Mono-BPS root (got $$SGRT_MONOBPS_ROOT)")
 }
 
-INCLUDEPATH += $$PWD/..
+INCLUDEPATH += $$PWD/../../../include/sgrt/bps
 LIBS += -L$$DESTDIR -lBPSSDK
 
 include($$SGRT_MONOBPS_ROOT/Shared/CameraControl/CameraControlDLL.pri)

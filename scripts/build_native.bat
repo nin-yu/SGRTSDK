@@ -36,39 +36,53 @@ if errorlevel 1 (
 set "PATH=%SGRT_QT_BIN%;%PATH%"
 if not exist "%SGRT_BUILD_DIR%" mkdir "%SGRT_BUILD_DIR%"
 
-echo === [1/7] Mono-BPS algorithm: ReconDLL ===
+echo === [1/8] Mono-BPS algorithm: ReconDLL ===
 cd /d "%SGRT_MONOBPS_ROOT%\Shared\ReconDLL" || exit /b 1
 call qmake.exe ReconDLL.pro || ( echo [ERROR] qmake ReconDLL & exit /b 1 )
 "%SGRT_JOM%" -j%NUMBER_OF_PROCESSORS% || ( echo [ERROR] jom ReconDLL & exit /b 1 )
 
-echo === [2/7] SGRTSdk: KvProcessing ===
+echo === [2/8] SGRTSdk: KvProcessing ===
 cd /d "%SGRT_SDK_KV_DIR%" || exit /b 1
 call qmake.exe kv_processing.pro || ( echo [ERROR] qmake KvProcessing & exit /b 1 )
 "%SGRT_JOM%" -j%NUMBER_OF_PROCESSORS% || ( echo [ERROR] jom KvProcessing & exit /b 1 )
 
-echo === [3/7] SGRTSdk: BPSSDK ===
+echo === [3/8] SGRTSdk: BPSSDK ===
 cd /d "%SGRT_SDK_BPS_DIR%" || exit /b 1
 call qmake.exe BPSSDK.pro || ( echo [ERROR] qmake BPSSDK & exit /b 1 )
 "%SGRT_JOM%" -j%NUMBER_OF_PROCESSORS% || ( echo [ERROR] jom BPSSDK & exit /b 1 )
 
-echo === [4/7] SGRTSdk: RegistrationDLL ===
+echo === [4/8] SGRTSdk: RegistrationDLL ===
 cd /d "%SGRT_SDK_REG_DIR%" || exit /b 1
 call qmake.exe RegistrationDLL.pro || ( echo [ERROR] qmake RegistrationDLL & exit /b 1 )
 "%SGRT_JOM%" -j%NUMBER_OF_PROCESSORS% || ( echo [ERROR] jom RegistrationDLL & exit /b 1 )
 
-echo === [5/7] SGRTSdk: BpsSdkTestApp ===
+echo === [5/8] SGRTSdk: BpsSdkTestApp ===
 cd /d "%SGRT_SDK_BPS_DIR%\testapp" || exit /b 1
 call qmake.exe BpsSdkTestApp.pro || ( echo [ERROR] qmake BpsSdkTestApp & exit /b 1 )
 "%SGRT_JOM%" -j%NUMBER_OF_PROCESSORS% || ( echo [ERROR] jom BpsSdkTestApp & exit /b 1 )
 
-echo === [6/7] SGRTSdk: c_test ===
+echo === [6/8] SGRTSdk: c_test ===
 cd /d "%SGRT_SDK_TEST_DIR%" || exit /b 1
 for %%P in (kv_regress test_kv kv_realdata) do (
     call qmake.exe %%P.pro || ( echo [ERROR] qmake %%P & exit /b 1 )
     "%SGRT_JOM%" -j%NUMBER_OF_PROCESSORS% || ( echo [ERROR] jom %%P & exit /b 1 )
 )
 
-echo === [7/7] check artifacts ===
+echo === [7/8] managed: SgrtSdk + examples ===
+REM vcvars64 sets Platform=x64, which makes dotnet write to bin\x64; keep managed output under bin\Release.
+set "Platform="
+where dotnet >nul 2>&1 || ( echo [ERROR] dotnet not found in PATH & exit /b 1 )
+dotnet build "%SGRT_CSHARP_DIR%\SgrtSdk.sln" -c Release --nologo || ( echo [ERROR] build SgrtSdk.sln & exit /b 1 )
+for %%P in (
+    "%SGRT_ROOT%\examples\csharp\SgrtSdk.Smoke\SgrtSdk.Smoke.csproj"
+    "%SGRT_ROOT%\examples\csharp\SgrtSdk.KvSample\SgrtSdk.KvSample.csproj"
+    "%SGRT_ROOT%\examples\wpf\SgrtSdk.WpfDemo\SgrtSdk.WpfDemo.csproj"
+    "%SGRT_ROOT%\tests\wpf\SgrtSdk.WpfSmoke\SgrtSdk.WpfSmoke.csproj"
+) do (
+    dotnet build %%P -c Release --nologo || ( echo [ERROR] build %%P & exit /b 1 )
+)
+
+echo === [8/8] check artifacts ===
 set "MISSING=0"
 for %%F in (
     "%SGRT_BUILD_DIR%\BPSSDK.dll"
@@ -84,6 +98,11 @@ for %%F in (
     "%SGRT_BUILD_DIR%\kv_regress.exe"
     "%SGRT_BUILD_DIR%\test_kv.exe"
     "%SGRT_BUILD_DIR%\kv_realdata.exe"
+    "%SGRT_INCLUDE_DIR%\SgrtSdk.h"
+    "%SGRT_MANAGED_OUT%\SgrtSdk\bin\Release\net8.0\SgrtSdk.dll"
+    "%SGRT_MANAGED_OUT%\SgrtSdk.Wpf\bin\Release\net8.0-windows\SgrtSdk.Wpf.dll"
+    "%SGRT_ROOT%\examples\csharp\SgrtSdk.Smoke\bin\Release\net8.0\SgrtSdk.Smoke.exe"
+    "%SGRT_ROOT%\tests\wpf\SgrtSdk.WpfSmoke\bin\Release\net8.0-windows\SgrtSdk.WpfSmoke.exe"
 ) do (
     if exist %%F ( echo       %%~nxF [OK] ) else ( echo       [MISSING] %%F & set "MISSING=1" )
 )

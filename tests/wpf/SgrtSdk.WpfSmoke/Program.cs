@@ -1,11 +1,11 @@
 // WPF 封装回归冒烟：验证 KvProcessor 的 BitmapSource 两条路径（不需要 UI/Dispatcher）
-// 运行：cd sdk/csharp_samples/WpfSmoke && dotnet run -c Release
+// 运行：dotnet run --project tests\wpf\SgrtSdk.WpfSmoke -c Release
 using System;
 using System.Collections.Generic;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
-using TrioTrack.Kv;
-using TrioTrack.Kv.Wpf;
+using SgrtSdk.Kv;
+using SgrtSdk.Wpf;
 
 internal static class Program
 {

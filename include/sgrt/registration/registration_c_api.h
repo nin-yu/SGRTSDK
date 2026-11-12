@@ -1,7 +1,12 @@
 #ifndef REGISTRATION_C_API_H
 #define REGISTRATION_C_API_H
 
+#include <stdint.h>
+
 #include "RegistrationDLL_exports.h"
+
+/* 结构体 layout（RegParamsC）变化时递增 */
+#define REG_ABI_VERSION 1
 
 #ifdef __cplusplus
 extern "C" {
@@ -63,6 +68,9 @@ typedef struct {
 } RegParamsC;
 
 /* ==================== 生命周期 ==================== */
+
+/* ABI 版本。结构体 layout 变化时会递增；调用方初始化时应比对。 */
+REG_C_API int32_t reg_abi_version(void);
 
 /* 创建配准引擎实例
  * 返回: 0=成功, 负数=失败 */

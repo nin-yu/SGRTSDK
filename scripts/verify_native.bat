@@ -28,41 +28,57 @@ for %%F in (kv_regress.exe test_kv.exe BpsSdkTestApp.exe) do (
     copy /y "%SGRT_BUILD_DIR%\%%F" "%VERIFY%\" >nul || ( echo [ERROR] stage %%F failed & exit /b 1 )
 )
 
-REM always rebuild WpfSmoke (source lives in this repo, csharp/)
-echo [INFO] building WpfSmoke
-dotnet build "%SGRT_ROOT%\csharp\WpfSmoke\WpfSmoke.csproj" -c Release --nologo
-if errorlevel 1 exit /b 1
+REM always rebuild managed apps (source lives in this repo)
+set "Platform="
+echo [INFO] building managed apps
+dotnet build "%SGRT_CSHARP_DIR%\SgrtSdk.sln" -c Release --nologo || exit /b 1
+dotnet build "%SGRT_ROOT%\examples\csharp\SgrtSdk.Smoke\SgrtSdk.Smoke.csproj" -c Release --nologo || exit /b 1
+dotnet build "%SGRT_ROOT%\tests\wpf\SgrtSdk.WpfSmoke\SgrtSdk.WpfSmoke.csproj" -c Release --nologo || exit /b 1
 
-set "WPFSMOKE_OUT=%SGRT_ROOT%\csharp\WpfSmoke\bin\x64\Release\net8.0-windows"
-if not exist "%WPFSMOKE_OUT%\WpfSmoke.exe" (
-    echo [ERROR] WpfSmoke output not found: %WPFSMOKE_OUT%
-    exit /b 1
-)
-del /q "%VERIFY%\WpfSmoke.exe" "%VERIFY%\WpfSmoke.dll" "%VERIFY%\WpfSmoke.deps.json" "%VERIFY%\WpfSmoke.runtimeconfig.json" "%VERIFY%\TrioTrack.Kv.Wpf.dll" 2>nul
-copy /y "%WPFSMOKE_OUT%\WpfSmoke.exe" "%VERIFY%\" >nul || (echo [ERROR] stage WpfSmoke.exe failed & exit /b 1)
-copy /y "%WPFSMOKE_OUT%\WpfSmoke.dll" "%VERIFY%\" >nul || (echo [ERROR] stage WpfSmoke.dll failed & exit /b 1)
-copy /y "%WPFSMOKE_OUT%\WpfSmoke.deps.json" "%VERIFY%\" >nul || (echo [ERROR] stage deps failed & exit /b 1)
-copy /y "%WPFSMOKE_OUT%\WpfSmoke.runtimeconfig.json" "%VERIFY%\" >nul || (echo [ERROR] stage runtimeconfig failed & exit /b 1)
-copy /y "%WPFSMOKE_OUT%\TrioTrack.Kv.Wpf.dll" "%VERIFY%\" >nul || (echo [ERROR] stage binding failed & exit /b 1)
+set "SMOKE=%SGRT_ROOT%\examples\csharp\SgrtSdk.Smoke\bin\Release\net8.0\SgrtSdk.Smoke.exe"
+set "WPFSMOKE=%SGRT_ROOT%\tests\wpf\SgrtSdk.WpfSmoke\bin\Release\net8.0-windows\SgrtSdk.WpfSmoke.exe"
+if not exist "%SMOKE%" ( echo [ERROR] missing: %SMOKE% & exit /b 1 )
+if not exist "%WPFSMOKE%" ( echo [ERROR] missing: %WPFSMOKE% & exit /b 1 )
 
 REM Runtime PATH gets ONLY the package bin dir (no Qt / PCL install dirs):
 REM any runtime DLL missing from the package must fail here, not be masked by the dev machine.
 set "PATH=%PKG_BIN%;%PATH%"
 pushd "%VERIFY%"
 
-echo === [1/4] kv_regress ===
+echo === [1/5] kv_regress ===
 kv_regress.exe
-if errorlevel 1 ( echo [FAIL] kv_regress & set "FAIL=1" ) else ( echo [PASS] kv_regress )
+set "RC=!ERRORLEVEL!"
+if not "!RC!"=="0" ( echo [FAIL] kv_regress RC=!RC! & set "FAIL=1" ) else ( echo [PASS] kv_regress )
 
-echo === [2/4] test_kv ===
+echo === [2/5] test_kv ===
 test_kv.exe
-if errorlevel 1 ( echo [FAIL] test_kv & set "FAIL=1" ) else ( echo [PASS] test_kv )
+set "RC=!ERRORLEVEL!"
+if not "!RC!"=="0" ( echo [FAIL] test_kv RC=!RC! & set "FAIL=1" ) else ( echo [PASS] test_kv )
 
-echo === [3/4] WpfSmoke ===
-WpfSmoke.exe
-if errorlevel 1 ( echo [FAIL] WpfSmoke & set "FAIL=1" ) else ( echo [PASS] WpfSmoke )
+echo === [3/5] SgrtSdk.Smoke ===
+REM Smoke loads CameraControlDLL, so the known D7 (0xC0000409) may overwrite the exit code.
+REM Check the log for logical failures as well.
+set "SMOKE_LOG=%VERIFY%\SgrtSdk.Smoke.log"
+"%SMOKE%" > "%SMOKE_LOG%" 2>&1
+set "RC=!ERRORLEVEL!"
+type "%SMOKE_LOG%"
+set "SMOKE_BAD=0"
+findstr /B /C:"  FAIL" "%SMOKE_LOG%" >nul 2>&1 && set "SMOKE_BAD=1"
+if not "!RC!"=="0" (
+    if "!RC!"=="-1073740791" (
+        echo [KNOWN] SgrtSdk.Smoke exit 0xC0000409 - CameraControlDLL exit-time abort ^(D7^)
+    ) else (
+        set "SMOKE_BAD=1"
+    )
+)
+if "!SMOKE_BAD!"=="1" ( echo [FAIL] SgrtSdk.Smoke & set "FAIL=1" ) else ( echo [PASS] SgrtSdk.Smoke )
 
-echo === [4/4] BpsSdkTestApp ===
+echo === [4/5] WpfSmoke ===
+"%WPFSMOKE%"
+set "RC=!ERRORLEVEL!"
+if not "!RC!"=="0" ( echo [FAIL] WpfSmoke RC=!RC! & set "FAIL=1" ) else ( echo [PASS] WpfSmoke )
+
+echo === [5/5] BpsSdkTestApp ===
 if defined SGRT_BPS_ARGS (
     BpsSdkTestApp.exe %SGRT_BPS_ARGS%
 ) else (

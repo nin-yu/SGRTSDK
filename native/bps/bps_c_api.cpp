@@ -82,6 +82,11 @@ extern "C" {
 // 版本与错误
 // ─────────────────────────────────────────────
 
+int32_t bps_abi_version(void)
+{
+    return BPS_ABI_VERSION;
+}
+
 int bpsSdkVersion(char* buf, int bufSize)
 {
     if (!buf || bufSize <= 0) {

@@ -18,8 +18,8 @@ DESTDIR     = $$PWD/../../build/release
 OBJECTS_DIR = $$OUT_PWD/obj
 MOC_DIR     = $$OUT_PWD/moc
 
-INCLUDEPATH += $$PWD/../common
-INCLUDEPATH += $$PWD/../kv_processing
+INCLUDEPATH += $$PWD/../../include/sgrt
+INCLUDEPATH += $$PWD/../../include/sgrt/kv
 
 SOURCES += test_kv.c
 

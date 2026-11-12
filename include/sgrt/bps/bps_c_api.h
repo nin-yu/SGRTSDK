@@ -1,7 +1,12 @@
 #pragma once
 
+#include <stdint.h>
+
 #include "BPSSDK_exports.h"
 #include "bps_config.h"
+
+/// 结构体 layout（BpsDeviceConfig / BpsDeviceInfo / BpsReconParams）变化时递增
+#define BPS_ABI_VERSION 1
 
 // ============================================================
 // BPSSDK — BPS 设备启动 + 重建编排 C API
@@ -52,6 +57,9 @@ typedef void (*BpsStatusCallback)(BpsHandle h, int code, const char* msg, void* 
 // ─────────────────────────────────────────────
 // 版本与错误
 // ─────────────────────────────────────────────
+
+/// ABI 版本。结构体 layout 变化时会递增；调用方初始化时应比对。
+BPS_API int32_t bps_abi_version(void);
 
 /// 写入 SDK 版本字符串（如 "1.0.0"），返回写入字节数
 BPS_API int bpsSdkVersion(char* buf, int bufSize);

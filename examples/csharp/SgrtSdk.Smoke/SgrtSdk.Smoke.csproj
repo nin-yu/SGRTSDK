@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    统一冒烟：不需要相机、投影仪或 UI。
+    需要原生 DLL 与第三方运行库在 PATH 中（通常指向 out\SGRTSdk\bin\x64）。
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <AssemblyName>SgrtSdk.Smoke</AssemblyName>
+    <RootNamespace>SgrtSdk.Smoke</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <PlatformTarget>x64</PlatformTarget>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\csharp\src\SgrtSdk\SgrtSdk.csproj" />
+  </ItemGroup>
+
+</Project>

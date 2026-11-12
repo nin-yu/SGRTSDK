@@ -33,6 +33,7 @@ MOC_DIR = $$OUT_PWD/moc
 RCC_DIR = $$OUT_PWD/rcc
 
 INCLUDEPATH += $$PWD
+INCLUDEPATH += $$PWD/../../include/sgrt/bps
 
 # ============================================================
 # 依赖模块（链接导入库 + 自动复制 DLL；不重复编译源码）
@@ -66,9 +67,9 @@ SOURCES += \
     bps_orchestrator.cpp
 
 HEADERS += \
-    BPSSDK_exports.h \
-    bps_config.h \
-    bps_c_api.h \
+    $$PWD/../../include/sgrt/bps/BPSSDK_exports.h \
+    $$PWD/../../include/sgrt/bps/bps_config.h \
+    $$PWD/../../include/sgrt/bps/bps_c_api.h \
     bps_callback_registry.h \
     bps_camera_batch_source.h \
     bps_cloud_sink.h \

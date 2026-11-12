@@ -40,7 +40,8 @@ MOC_DIR     = $$OUT_PWD/moc
 RCC_DIR     = $$OUT_PWD/rcc
 
 # ── 头文件路径 ──
-INCLUDEPATH += $$PWD/../common
+INCLUDEPATH += $$PWD/../../include/sgrt
+INCLUDEPATH += $$PWD/../../include/sgrt/kv
 INCLUDEPATH += $$TRIOTRACK_ROOT/engine/perception
 
 # ── 源：C 外壳 + 单源引用的算法实现 ──
@@ -49,8 +50,8 @@ SOURCES += \
     $$TRIOTRACK_ROOT/engine/perception/kv_circle_detector.cpp
 
 HEADERS += \
-    kv_api.h \
-    $$PWD/../common/triotrack_sdk_common.h \
+    $$PWD/../../include/sgrt/kv/kv_api.h \
+    $$PWD/../../include/sgrt/common/triotrack_sdk_common.h \
     $$TRIOTRACK_ROOT/engine/perception/kv_circle_detector.h
 
 # ── OpenCV（与 Trio-Track 同路径；本 SDK 只需 core + imgproc）──

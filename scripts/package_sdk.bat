@@ -21,7 +21,7 @@ mkdir "%DEST%\bin\x64" || exit /b 1
 mkdir "%DEST%\include" || exit /b 1
 mkdir "%DEST%\lib" || exit /b 1
 
-echo === [1/5] SDK binaries ===
+echo === [1/6] SDK binaries ===
 for %%F in (
     "%BIN%\BPSSDK.dll"
     "%BIN%\RegistrationDLL.dll"
@@ -33,7 +33,7 @@ for %%F in (
     copy /y %%F "%DEST%\bin\x64\" >nul || goto :fail
 )
 
-echo === [2/5] Third-party runtime ===
+echo === [2/6] Third-party runtime ===
 for %%F in (opencv_world455.dll opencv_core455.dll opencv_imgproc455.dll) do call :copy_from "%SGRT_OPENCV_BIN%" "%%F" "OpenCV"
 
 REM ReconDLL: pcl_common + pcl_io (+ pcl_io_ply)
@@ -54,7 +54,7 @@ for %%F in (
 call :copy_from "%SGRT_OPENNI2_BIN%" "OpenNI2.dll" "OpenNI2"
 call :copy_from "%SGRT_VC_REDIST%" "vcomp140.dll" "OpenMP"
 
-echo === [3/5] Vendor camera runtime ===
+echo === [3/6] Vendor camera runtime ===
 if not exist "%SGRT_IMV_BIN%" (
     echo [ERROR] IMV runtime missing: %SGRT_IMV_BIN%
     goto :fail
@@ -66,7 +66,7 @@ if not exist "%SGRT_HIK_BIN%" (
 copy /y "%SGRT_IMV_BIN%\*.dll" "%DEST%\bin\x64\" >nul || goto :fail
 copy /y "%SGRT_HIK_BIN%\*.dll" "%DEST%\bin\x64\" >nul || goto :fail
 
-echo === [4/5] Qt runtime (Core/Gui/Widgets + platform plugin) ===
+echo === [4/6] Qt runtime (Core/Gui/Widgets + platform plugin) ===
 REM CameraControlDLL imports Qt6Core + Qt6Gui + Qt6Widgets.
 REM BPSSDK / ReconDLL / RegistrationDLL / KvProcessing only need Qt6Core
 REM (RegistrationDLL engine uses QDebug; Qt6Core cannot be dropped without touching algorithm source).
@@ -78,30 +78,63 @@ if exist "%SGRT_QT_BIN%\..\plugins\platforms\qwindows.dll" (
     echo [WARN] qwindows.dll not found
 )
 
-echo === [5/5] Public headers, import libraries, manifest ===
-for %%F in (bps_c_api.h bps_config.h BPSSDK_exports.h) do (
-    copy /y "%SGRT_SDK_BPS_DIR%\%%F" "%DEST%\include\" >nul || goto :fail
+echo === [5/6] Public headers + import libraries + managed + examples/docs/licenses ===
+if not exist "%SGRT_INCLUDE_DIR%\SgrtSdk.h" (
+    echo [ERROR] public header tree missing: %SGRT_INCLUDE_DIR%
+    goto :fail
 )
-copy /y "%SGRT_SDK_REG_DIR%\RegistrationDLL_exports.h" "%DEST%\include\" >nul || goto :fail
-copy /y "%SGRT_SDK_REG_DIR%\c_api\registration_c_api.h" "%DEST%\include\" >nul || goto :fail
-copy /y "%SGRT_SDK_KV_DIR%\kv_api.h" "%DEST%\include\" >nul || goto :fail
-copy /y "%SGRT_NATIVE_DIR%\common\triotrack_sdk_common.h" "%DEST%\include\" >nul || goto :fail
+xcopy /E /I /Y "%SGRT_INCLUDE_DIR%" "%DEST%\include\sgrt" >nul || goto :fail
 
 copy /y "%BIN%\BPSSDK.lib" "%DEST%\lib\" >nul || goto :fail
 copy /y "%BIN%\RegistrationDLL.lib" "%DEST%\lib\" >nul || goto :fail
 copy /y "%BIN%\KvProcessing.lib" "%DEST%\lib\" >nul || goto :fail
 
+set "MANAGED=%SGRT_MANAGED_OUT%"
+if not exist "%MANAGED%\SgrtSdk\bin\Release\net8.0\SgrtSdk.dll" (
+    echo [ERROR] managed DLL missing - run scripts\build_native.bat first
+    goto :fail
+)
+if not exist "%MANAGED%\SgrtSdk.Wpf\bin\Release\net8.0-windows\SgrtSdk.Wpf.dll" (
+    echo [ERROR] managed WPF DLL missing - run scripts\build_native.bat first
+    goto :fail
+)
+mkdir "%DEST%\lib\net8.0-windows" >nul 2>&1
+copy /y "%MANAGED%\SgrtSdk\bin\Release\net8.0\SgrtSdk.dll" "%DEST%\lib\net8.0-windows\" >nul || goto :fail
+copy /y "%MANAGED%\SgrtSdk\bin\Release\net8.0\SgrtSdk.xml" "%DEST%\lib\net8.0-windows\" >nul
+copy /y "%MANAGED%\SgrtSdk\bin\Release\net8.0\SgrtSdk.pdb" "%DEST%\lib\net8.0-windows\" >nul
+copy /y "%MANAGED%\SgrtSdk.Wpf\bin\Release\net8.0-windows\SgrtSdk.Wpf.dll" "%DEST%\lib\net8.0-windows\" >nul || goto :fail
+copy /y "%MANAGED%\SgrtSdk.Wpf\bin\Release\net8.0-windows\SgrtSdk.Wpf.xml" "%DEST%\lib\net8.0-windows\" >nul
+copy /y "%MANAGED%\SgrtSdk.Wpf\bin\Release\net8.0-windows\SgrtSdk.Wpf.pdb" "%DEST%\lib\net8.0-windows\" >nul
+
+if exist "%SGRT_ROOT%\examples" (
+    robocopy "%SGRT_ROOT%\examples" "%DEST%\examples" /E /XD bin obj /NFL /NDL /NJH /NJS /NP >nul
+    if errorlevel 8 goto :fail
+)
+if exist "%SGRT_ROOT%\docs" (
+    robocopy "%SGRT_ROOT%\docs" "%DEST%\docs" /E /NFL /NDL /NJH /NJS /NP >nul
+    if errorlevel 8 goto :fail
+)
+if exist "%SGRT_ROOT%\licenses" (
+    robocopy "%SGRT_ROOT%\licenses" "%DEST%\licenses" /E /NFL /NDL /NJH /NJS /NP >nul
+    if errorlevel 8 goto :fail
+)
+
+echo === [6/6] manifest ===
 > "%DEST%\VERSION.txt" echo SGRTSdk package
 >> "%DEST%\VERSION.txt" echo built: %DATE% %TIME%
+>> "%DEST%\VERSION.txt" echo managed: 1.0.0
+>> "%DEST%\VERSION.txt" echo sgrt abi: 1
 call :commit "%SGRT_ROOT%" "sgrtsdk"
 call :commit "%SGRT_MONOBPS_ROOT%" "monobps"
 call :commit "%SGRT_TRIOTRACK_ROOT%" "triotrack"
 
 echo.
 echo PACKAGE OK: %DEST%
-echo   bin\x64  runtime DLLs
-echo   include  public C headers
-echo   lib      import libraries
+echo   bin\x64               runtime DLLs
+echo   include\sgrt          public C headers (umbrella: SgrtSdk.h)
+echo   lib                   import libraries
+echo   lib\net8.0-windows    SgrtSdk.dll + SgrtSdk.Wpf.dll
+echo   examples docs licenses
 exit /b 0
 
 :copy_from

@@ -1,89 +1,21 @@
-// KvProcessing.dll 的托管 ABI 绑定。
-//
-// 由 KvSample（控制台示例）与 WpfProcessor（WPF 类库）共同编译，
-// 避免 KvConfig / KvDetectResult 在 C# 侧出现两份定义。
-//
-// 结构布局必须与 sdk/kv_processing/kv_api.h 的 #pragma pack(push,8) 一致：
-//   KvConfig = 72 B, KvDetectResult = 64 B（两个工程都会断言）
-
 using System;
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
 
-namespace TrioTrack.Kv
+namespace SgrtSdk.Kv
 {
-    public enum KvPixelFormat
+    /// <summary>KV 模块异常，保留原生状态码。</summary>
+    public sealed class KvSdkException : SgrtSdkException
     {
-        Gray8  = 0,
-        Gray16 = 1,   // kV 首选
-        Bgr8   = 2,
-        Bgra8  = 3
-    }
-
-    public enum KvState
-    {
-        Idle     = 0,  // 尚未锁定（无模板）
-        Tracking = 1,  // 本帧有效
-        Lost     = 2   // 本帧失败；center 仍是上次位置
-    }
-
-    public enum KvStatus
-    {
-        Ok                 =  0,
-        InvalidHandle      = -1,
-        InvalidArg         = -2,
-        NotConfigured      = -3,
-        UnsupportedFormat  = -4,
-        Internal           = -5,
-        InsufficientData   = -6
-    }
-
-    [StructLayout(LayoutKind.Sequential, Pack = 8)]
-    public struct KvConfig
-    {
-        public int    windowLevel;
-        public int    windowWidth;
-        public double downscale;
-        public double houghDp;
-        public double houghMinDist;
-        public double houghParam1;
-        public double houghParam2;
-        public int    houghMinRadius;
-        public int    houghMaxRadius;
-        public double templateMatchThreshold;
-        public double markerDiameterMm;
-    }
-
-    [StructLayout(LayoutKind.Sequential, Pack = 8)]
-    public struct KvDetectResult
-    {
-        public int    valid;
-        public int    state;         // KvState
-        public float  centerX;       // 降采样图坐标
-        public float  centerY;
-        public int    radius;        // 首帧霍夫半径（降采样 px）
-        public double mmPerPixel;
-        public double displacementMm; // 相对 reset 后首帧的纵向位移
-        public double confidence;
-        public double toFullScale;   // 降采样 → 原图：full = downscaled * toFullScale
-        public int    frame;         // 2 = 降采样坐标系
-        public int    reserved;
-
-        public readonly bool  IsTracking => state == (int)KvState.Tracking;
-        public readonly float FullX      => centerX * (float)toFullScale;
-        public readonly float FullY      => centerY * (float)toFullScale;
-    }
-
-    public sealed class KvSdkException : Exception
-    {
-        public KvStatus Status { get; }
-
-        public KvSdkException(KvStatus status, string message) : base(message)
+        public KvSdkException(KvStatus status, string message)
+            : base("KV", (int)status, message, message)
         {
-            Status = status;
         }
+
+        public KvStatus Status => (KvStatus)NativeCode;
     }
 
+    /// <summary>KvProcessing.dll 的原始 P/Invoke 声明。</summary>
     internal static class KvNative
     {
         private const string Dll = "KvProcessing.dll";
@@ -116,6 +48,18 @@ namespace TrioTrack.Kv
                                               ref KvDetectResult outRes);
 
         [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int kv_process(IntPtr h, IntPtr data,
+                                              int width, int height, int stride,
+                                              int pixelFormat, long timestampMs,
+                                              ref KvDetectResult outRes);
+
+        [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int kv_process(SafeKvHandle h, [In] byte[] data,
+                                              int width, int height, int stride,
+                                              int pixelFormat, long timestampMs,
+                                              ref KvDetectResult outRes);
+
+        [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
         internal static extern int kv_process(SafeKvHandle h, IntPtr data,
                                               int width, int height, int stride,
                                               int pixelFormat, long timestampMs,
@@ -134,7 +78,9 @@ namespace TrioTrack.Kv
         internal static void Check(int status, string what)
         {
             if (status != 0)
+            {
                 throw new KvSdkException((KvStatus)status, $"{what} failed: {status}");
+            }
         }
     }
 

@@ -31,8 +31,8 @@ DESTDIR     = $$PWD/../../build/release
 OBJECTS_DIR = $$OUT_PWD/obj_regress
 MOC_DIR     = $$OUT_PWD/moc_regress
 
-INCLUDEPATH += $$PWD/../common
-INCLUDEPATH += $$PWD/../kv_processing
+INCLUDEPATH += $$PWD/../../include/sgrt
+INCLUDEPATH += $$PWD/../../include/sgrt/kv
 INCLUDEPATH += $$TRIOTRACK_ROOT/engine/perception
 INCLUDEPATH += D:\opencv\newbuild\install\include
 

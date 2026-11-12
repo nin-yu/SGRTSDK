@@ -16,7 +16,7 @@
 #ifndef TT_KV_API_H
 #define TT_KV_API_H
 
-#include "triotrack_sdk_common.h"
+#include "common/triotrack_sdk_common.h"
 
 #pragma pack(push, 8)
 

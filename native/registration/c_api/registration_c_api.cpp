@@ -125,6 +125,11 @@ extern "C" {
 
 /* ---------------- 生命周期 ---------------- */
 
+REG_C_API int32_t reg_abi_version(void)
+{
+    return REG_ABI_VERSION;
+}
+
 REG_C_API int regCreate(RegHandle* outHandle)
 {
     if (!outHandle) {
