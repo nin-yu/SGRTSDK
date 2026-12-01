@@ -26,7 +26,9 @@ DEFINES += NOMINMAX _CRT_SECURE_NO_WARNINGS _USE_MATH_DEFINES
 QMAKE_CXXFLAGS += /arch:AVX
 QMAKE_CXXFLAGS += /MP
 
-TARGET = BPSSDK
+TARGET  = BPSSDK
+# 版本维护在 BPSSDK.rc，需与 include/sgrt/sgrt_version.h 同步
+RC_FILE = BPSSDK.rc
 DESTDIR = $$PWD/../../build/release
 OBJECTS_DIR = $$OUT_PWD/obj
 MOC_DIR = $$OUT_PWD/moc

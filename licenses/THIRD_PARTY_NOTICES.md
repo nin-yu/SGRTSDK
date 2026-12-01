@@ -8,7 +8,7 @@ SGRTSdk 交付包内含若干第三方二进制。本文件记录组件、版本
 | 组件 | 版本 | 许可证 | 随包文件 | 说明 |
 | --- | --- | --- | --- | --- |
 | Qt (Core / Gui / Widgets / qwindows plugin) | 6.7.3 | LGPL-3.0-only **或** 商业许可 | `Qt-LGPL-3.0-only.txt` | 安装目录同时带有 LGPL 与商业许可引用。若贵司持有 Qt 商业许可，按商业条款执行；否则按 LGPL-3.0 履行（保留版权声明、允许替换 Qt DLL、提供许可证文本与源码获取方式）。**分发前必须确认实际授权模式。** |
-| OpenCV | 4.5.5 | Apache-2.0 | `OpenCV-LICENSE.txt` | 使用 `opencv_world455.dll`、`opencv_core455.dll`、`opencv_imgproc455.dll`。 |
+| OpenCV | 4.5.5 | Apache-2.0 | `OpenCV-LICENSE.txt` | 使用 `opencv_world455.dll`（自包含，不再随包 core/imgproc）。 |
 | PCL (Point Cloud Library) | 1.15.1 | BSD-3-Clause | 本机安装未附带许可证原文 | 上游：<https://github.com/PointCloudLibrary/pcl>。分发前请从上游补齐 LICENSE.txt。 |
 | Eigen | 3.4.0 | MPL-2.0（部分模块 LGPL-3.0） | 本机安装未附带许可证原文 | 仅头文件使用，未直接分发 Eigen 二进制。上游：<https://gitlab.com/libeigen/eigen>。 |
 | FLANN | 1.9.2 | BSD-3-Clause | 本机安装未附带许可证原文 | 仅头文件使用。上游：<https://github.com/flann-lib/flann>。 |

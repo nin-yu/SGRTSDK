@@ -10,31 +10,35 @@ call :need "%BIN%\BPSSDK.dll" || exit /b 1
 call :need "%BIN%\BPSSDK.lib" || exit /b 1
 call :need "%BIN%\RegistrationDLL.dll" || exit /b 1
 call :need "%BIN%\RegistrationDLL.lib" || exit /b 1
-call :need "%BIN%\KvProcessing.dll" || exit /b 1
-call :need "%BIN%\KvProcessing.lib" || exit /b 1
+REM RegistrationDLL.dll 由 Mono-BPS 构建（算法 + C ABI 同一产物），经 build_native.bat 收集到本目录
 call :need "%BIN%\ReconDLL.dll" || exit /b 1
 call :need "%BIN%\CameraControlDLL.dll" || exit /b 1
 call :need "%BIN%\ProjectorControlDLL.dll" || exit /b 1
 
 if exist "%DEST%" rmdir /s /q "%DEST%"
-mkdir "%DEST%\bin\x64" || exit /b 1
+REM Two runtime layers:
+REM   bin\core   - SDK DLLs + their algorithm runtime (OpenCV/PCL/VTK/Qt). Always required.
+REM   bin\driver - Camera vendor runtime (Hikvision MVS / GenICam, IMV). Required only
+REM                when a physical device is attached; pure offline recon can skip it.
+mkdir "%DEST%\bin\core" || exit /b 1
+mkdir "%DEST%\bin\driver" || exit /b 1
 mkdir "%DEST%\include" || exit /b 1
 mkdir "%DEST%\lib" || exit /b 1
 
-echo === [1/6] SDK binaries ===
+echo === [1/7] SDK binaries ===
 for %%F in (
     "%BIN%\BPSSDK.dll"
     "%BIN%\RegistrationDLL.dll"
-    "%BIN%\KvProcessing.dll"
     "%BIN%\ReconDLL.dll"
     "%BIN%\CameraControlDLL.dll"
     "%BIN%\ProjectorControlDLL.dll"
 ) do (
-    copy /y %%F "%DEST%\bin\x64\" >nul || goto :fail
+    copy /y %%F "%DEST%\bin\core\" >nul || goto :fail
 )
 
-echo === [2/6] Third-party runtime ===
-for %%F in (opencv_world455.dll opencv_core455.dll opencv_imgproc455.dll) do call :copy_from "%SGRT_OPENCV_BIN%" "%%F" "OpenCV"
+echo === [2/7] Third-party runtime ===
+REM opencv_world is self-contained; no separate core/imgproc runtime is needed.
+call :copy_from "%SGRT_OPENCV_BIN%" "opencv_world455.dll" "OpenCV"
 
 REM ReconDLL: pcl_common + pcl_io (+ pcl_io_ply)
 REM RegistrationDLL: pcl_registration/search/features/filters/kdtree
@@ -54,7 +58,7 @@ for %%F in (
 call :copy_from "%SGRT_OPENNI2_BIN%" "OpenNI2.dll" "OpenNI2"
 call :copy_from "%SGRT_VC_REDIST%" "vcomp140.dll" "OpenMP"
 
-echo === [3/6] Vendor camera runtime ===
+echo === [3/7] Vendor camera runtime -^> bin\driver ===
 if not exist "%SGRT_IMV_BIN%" (
     echo [ERROR] IMV runtime missing: %SGRT_IMV_BIN%
     goto :fail
@@ -63,31 +67,46 @@ if not exist "%SGRT_HIK_BIN%" (
     echo [ERROR] Hikvision runtime missing: %SGRT_HIK_BIN%
     goto :fail
 )
-copy /y "%SGRT_IMV_BIN%\*.dll" "%DEST%\bin\x64\" >nul || goto :fail
-copy /y "%SGRT_HIK_BIN%\*.dll" "%DEST%\bin\x64\" >nul || goto :fail
+REM Kept out of bin\core on purpose: these are vendor blobs (plus their old VC2010/2013
+REM CRTs) that no offline-recon consumer needs, and they are the main source of
+REM OpenCV/Qt version collisions in host applications.
+copy /y "%SGRT_IMV_BIN%\*.dll" "%DEST%\bin\driver\" >nul || goto :fail
+copy /y "%SGRT_HIK_BIN%\*.dll" "%DEST%\bin\driver\" >nul || goto :fail
 
-echo === [4/6] Qt runtime (Core/Gui/Widgets + platform plugin) ===
+echo === [4/7] Qt runtime (Core/Gui/Widgets + platform plugin) ===
 REM CameraControlDLL imports Qt6Core + Qt6Gui + Qt6Widgets.
-REM BPSSDK / ReconDLL / RegistrationDLL / KvProcessing only need Qt6Core
+REM BPSSDK / ReconDLL / RegistrationDLL only need Qt6Core
 REM (RegistrationDLL engine uses QDebug; Qt6Core cannot be dropped without touching algorithm source).
 for %%F in (Qt6Core.dll Qt6Gui.dll Qt6Widgets.dll) do call :copy_from "%SGRT_QT_BIN%" "%%F" "Qt"
 if exist "%SGRT_QT_BIN%\..\plugins\platforms\qwindows.dll" (
-    mkdir "%DEST%\bin\x64\platforms" >nul 2>&1
-    copy /y "%SGRT_QT_BIN%\..\plugins\platforms\qwindows.dll" "%DEST%\bin\x64\platforms\" >nul
+    mkdir "%DEST%\bin\core\platforms" >nul 2>&1
+    copy /y "%SGRT_QT_BIN%\..\plugins\platforms\qwindows.dll" "%DEST%\bin\core\platforms\" >nul
 ) else (
     echo [WARN] qwindows.dll not found
 )
 
-echo === [5/6] Public headers + import libraries + managed + examples/docs/licenses ===
+echo === [5/7] Public headers + import libraries + managed + examples/docs/licenses ===
 if not exist "%SGRT_INCLUDE_DIR%\SgrtSdk.h" (
     echo [ERROR] public header tree missing: %SGRT_INCLUDE_DIR%
     goto :fail
 )
 xcopy /E /I /Y "%SGRT_INCLUDE_DIR%" "%DEST%\include\sgrt" >nul || goto :fail
 
+REM RegistrationDLL public C headers are NOT maintained in this repo: the algorithm and
+REM the C ABI shell are both built by Mono-BPS, so the headers live with that source.
+REM This step only re-lays them out into the delivery include\sgrt\registration (single source,
+REM no second copy kept in the repo). Keep these lines ASCII: cmd + chcp 65001 truncates
+REM long multi-byte REM lines and tries to execute the tail as a command.
+if not exist "%SGRT_REG_SRC_DIR%\c_api\registration_c_api.h" (
+    echo [ERROR] registration headers missing: %SGRT_REG_SRC_DIR%\c_api
+    goto :fail
+)
+mkdir "%DEST%\include\sgrt\registration" >nul 2>&1
+copy /y "%SGRT_REG_SRC_DIR%\c_api\registration_c_api.h" "%DEST%\include\sgrt\registration\" >nul || goto :fail
+copy /y "%SGRT_REG_SRC_DIR%\c_api\RegistrationDLL_exports.h" "%DEST%\include\sgrt\registration\" >nul || goto :fail
+
 copy /y "%BIN%\BPSSDK.lib" "%DEST%\lib\" >nul || goto :fail
 copy /y "%BIN%\RegistrationDLL.lib" "%DEST%\lib\" >nul || goto :fail
-copy /y "%BIN%\KvProcessing.lib" "%DEST%\lib\" >nul || goto :fail
 
 set "MANAGED=%SGRT_MANAGED_OUT%"
 if not exist "%MANAGED%\SgrtSdk\bin\Release\net8.0\SgrtSdk.dll" (
@@ -119,27 +138,41 @@ if exist "%SGRT_ROOT%\licenses" (
     if errorlevel 8 goto :fail
 )
 
-echo === [6/6] manifest ===
+echo === [6/7] manifest ===
+set /a CORE_N=0
+if exist "%DEST%\bin\core\*.dll" for %%F in ("%DEST%\bin\core\*.dll") do set /a CORE_N+=1
+set /a DRIVER_N=0
+if exist "%DEST%\bin\driver\*.dll" for %%F in ("%DEST%\bin\driver\*.dll") do set /a DRIVER_N+=1
+
 > "%DEST%\VERSION.txt" echo SGRTSdk package
 >> "%DEST%\VERSION.txt" echo built: %DATE% %TIME%
 >> "%DEST%\VERSION.txt" echo managed: 1.0.0
 >> "%DEST%\VERSION.txt" echo sgrt abi: 1
+>> "%DEST%\VERSION.txt" echo bin\core dlls: %CORE_N%
+>> "%DEST%\VERSION.txt" echo bin\driver dlls: %DRIVER_N%
 call :commit "%SGRT_ROOT%" "sgrtsdk"
 call :commit "%SGRT_MONOBPS_ROOT%" "monobps"
-call :commit "%SGRT_TRIOTRACK_ROOT%" "triotrack"
+
+echo === [7/7] manifest.json + release archive ===
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0make_manifest.ps1" -Dest "%DEST%" -Root "%SGRT_ROOT%" -ReleaseDir "%SGRT_RELEASE_DIR%"
+if errorlevel 1 goto :fail
 
 echo.
 echo PACKAGE OK: %DEST%
-echo   bin\x64               runtime DLLs
+echo   bin\core              %CORE_N% DLLs  SDK + OpenCV/PCL/VTK/Qt runtime (always)
+echo   bin\driver            %DRIVER_N% DLLs  camera vendor runtime (skip for offline recon)
 echo   include\sgrt          public C headers (umbrella: SgrtSdk.h)
 echo   lib                   import libraries
 echo   lib\net8.0-windows    SgrtSdk.dll + SgrtSdk.Wpf.dll
 echo   examples docs licenses
+echo.
+echo deployment: add BOTH bin\core and bin\driver to PATH, or copy both next to the host exe.
+echo full per-DLL breakdown: docs\dependencies.md
 exit /b 0
 
 :copy_from
 if exist "%~1\%~2" (
-    copy /y "%~1\%~2" "%DEST%\bin\x64\" >nul
+    copy /y "%~1\%~2" "%DEST%\bin\core\" >nul
 ) else (
     echo [WARN] missing %~3: %~1\%~2
 )

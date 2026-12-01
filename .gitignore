@@ -1,7 +1,7 @@
 # generated package
 out/
 
-# native build output (KvProcessing.dll / test exes)
+# native build output (BPSSDK.dll / RegistrationDLL.dll / test exes)
 build/
 
 # qmake artifacts inside native projects
@@ -40,3 +40,6 @@ scripts/env.local.bat
 # C# build artifacts
 bin/
 obj/
+
+# project memory / agent workspace state
+.workbuddy/
