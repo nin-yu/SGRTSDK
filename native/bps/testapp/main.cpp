@@ -19,6 +19,7 @@
 #include <QThread>
 
 #include <atomic>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -32,13 +33,44 @@ std::atomic<int>    g_lastPointCount{0};
 std::atomic<int>    g_statusCount{0};
 std::atomic<double> g_lastFps{0.0};
 
+std::atomic<long long> g_firstCloudMs{0};
+std::atomic<long long> g_prevCloudMs{0};
+std::atomic<long long> g_lastCloudMs{0};
+std::atomic<double>    g_gapMinMs{1e18};
+std::atomic<double>    g_gapMaxMs{0.0};
+std::atomic<double>    g_bboxCostMs{0.0};
+std::atomic<int>       g_minPoints{0};
+std::atomic<int>       g_maxPoints{0};
+
+long long steadyMs()
+{
+    return std::chrono::duration_cast<std::chrono::milliseconds>(
+               std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
 void onCloud(BpsHandle h, const float* xyz, int count, double fps, void* /*userData*/)
 {
+    const long long now = steadyMs();
     const int n = g_cloudCount.fetch_add(1) + 1;
     g_lastPointCount.store(count);
     g_lastFps.store(fps);
 
+    if (n == 1) {
+        g_firstCloudMs.store(now);
+        g_minPoints.store(count);
+        g_maxPoints.store(count);
+    } else {
+        const double gap = static_cast<double>(now - g_prevCloudMs.load());
+        if (gap < g_gapMinMs.load()) g_gapMinMs.store(gap);
+        if (gap > g_gapMaxMs.load()) g_gapMaxMs.store(gap);
+        if (count < g_minPoints.load()) g_minPoints.store(count);
+        if (count > g_maxPoints.load()) g_maxPoints.store(count);
+    }
+    g_prevCloudMs.store(now);
+    g_lastCloudMs.store(now);
+
     // 包围盒：验证数值不是垃圾；与 Mono-BPS UI 路径比对时看这三组数
+    const long long bboxStart = steadyMs();
     float minX = 1e30f, minY = 1e30f, minZ = 1e30f;
     float maxX = -1e30f, maxY = -1e30f, maxZ = -1e30f;
     for (int i = 0; i < count; ++i) {
@@ -52,9 +84,10 @@ void onCloud(BpsHandle h, const float* xyz, int count, double fps, void* /*userD
         if (z < minZ) minZ = z;
         if (z > maxZ) maxZ = z;
     }
-    std::printf("[cloud#%d] handle=%llu count=%d fps=%.2f "
+    g_bboxCostMs.store(static_cast<double>(steadyMs() - bboxStart));
+    std::printf("[cloud#%d] handle=%llu count=%d fps=%.2f t=%lldms "
                 "bbox X[%.1f,%.1f] Y[%.1f,%.1f] Z[%.1f,%.1f]\n",
-                n, static_cast<unsigned long long>(h), count, fps,
+                n, static_cast<unsigned long long>(h), count, fps, now,
                 minX, maxX, minY, maxY, minZ, maxZ);
     std::fflush(stdout);
 }
@@ -73,11 +106,12 @@ void printUsage(const char* exe)
         "Usage:\n"
         "  %s                                    enumerate cameras only\n"
         "  %s <camSN> <projSN> <calibXml> [projTag] [trigger] [exposeUs] [frames]\n"
-        "       [--with-event-loop] [--stress N]\n"
+        "       [--with-event-loop] [--stress N] [--online SEC]\n"
         "\n"
         "  defaults: projTag=4 (GC+4PS)  trigger=0 (internal)  exposeUs=100000  frames=9\n"
         "  --with-event-loop : call processEvents() inside the poll loop\n"
         "  --stress N        : only open/close devices N times (no recon), then exit\n"
+        "  --online SEC      : continuous recon (BPS_MODE_ONLINE) for SEC seconds, then stop\n"
         "  --qt-only         : create QCoreApplication then exit (diagnostic)\n"
         "  --leak-app        : leak QCoreApplication so DLL statics die first (diagnostic)\n",
         exe, exe);
@@ -96,6 +130,7 @@ static int runBody(int argc, char** argv)
     bool withEventLoop = false;
     bool qtOnly        = false;
     int  stressCount   = 0;
+    int  onlineSeconds = 0;
     std::vector<std::string> args;
     for (int i = 1; i < argc; ++i) {
         if (std::strcmp(argv[i], "--with-event-loop") == 0) {
@@ -106,6 +141,8 @@ static int runBody(int argc, char** argv)
             qtOnly = true;
         } else if (std::strcmp(argv[i], "--stress") == 0 && i + 1 < argc) {
             stressCount = std::atoi(argv[++i]);
+        } else if (std::strcmp(argv[i], "--online") == 0 && i + 1 < argc) {
+            onlineSeconds = std::atoi(argv[++i]);
         } else {
             args.push_back(argv[i]);
         }
@@ -205,21 +242,26 @@ static int runBody(int argc, char** argv)
     std::memset(&rp, 0, sizeof(rp));
     bpsSetReconParams(h, &rp);
 
-    if (bpsStartRecon(h, BPS_MODE_ONESHOT) != 0) {
+    const int mode = (onlineSeconds > 0) ? BPS_MODE_ONLINE : BPS_MODE_ONESHOT;
+    const long long startMs = steadyMs();
+    if (bpsStartRecon(h, mode) != 0) {
         std::printf("FATAL bpsStartRecon failed: %s\n", bpsGetLastError(h));
         bpsDestroy(h);
         return 5;
     }
-    std::printf("bpsStartRecon(OneShot) ok; waiting for point cloud...\n");
+    std::printf("bpsStartRecon(%s) ok; waiting for point cloud...\n",
+                (mode == BPS_MODE_ONLINE) ? "Online" : "OneShot");
     std::fflush(stdout);
 
-    // ── 轮询等待：收到点云后静默 3s 或每轮 20s 上限即退出 ──
+    // ── 轮询等待：OneShot 收云后静默 3s 或 20s 上限；Online 跑满指定秒数 ──
     QElapsedTimer total;
     QElapsedTimer sinceLast;
     total.start();
     sinceLast.start();
     int lastSeen = 0;
-    while (total.elapsed() < 20000) {
+    bool selfStopped = false;
+    const int budgetMs = (onlineSeconds > 0) ? onlineSeconds * 1000 : 20000;
+    while (total.elapsed() < budgetMs) {
         if (withEventLoop) {
             QCoreApplication::processEvents();
         }
@@ -230,6 +272,15 @@ static int runBody(int argc, char** argv)
             lastSeen = seen;
             sinceLast.restart();
         }
+        if (onlineSeconds > 0) {
+            if (bpsIsReconRunning(h) == 0) {
+                selfStopped = true;
+                std::printf("[warn] pipeline stopped by itself at %lld ms\n",
+                            static_cast<long long>(total.elapsed()));
+                break;
+            }
+            continue;
+        }
         if (seen >= 1 && sinceLast.elapsed() > 3000) {
             break;
         }
@@ -238,18 +289,35 @@ static int runBody(int argc, char** argv)
         }
     }
 
+    const long long runMs = static_cast<long long>(total.elapsed());
     bpsStopRecon(h);
     bpsDestroy(h);
 
+    const int clouds = g_cloudCount.load();
     std::printf("\n===== summary =====\n");
-    std::printf("cloud callbacks   : %d\n", g_cloudCount.load());
+    std::printf("mode              : %s\n", (mode == BPS_MODE_ONLINE) ? "Online" : "OneShot");
+    std::printf("run duration      : %lld ms\n", runMs);
+    std::printf("cloud callbacks   : %d\n", clouds);
     std::printf("status callbacks  : %d\n", g_statusCount.load());
     std::printf("last point count  : %d\n", g_lastPointCount.load());
-    std::printf("last fps          : %.2f\n", g_lastFps.load());
+    std::printf("point count range : [%d, %d]\n", g_minPoints.load(), g_maxPoints.load());
+    std::printf("last fps (SDK)    : %.2f\n", g_lastFps.load());
+    if (clouds >= 1) {
+        std::printf("start->first cloud: %lld ms\n", g_firstCloudMs.load() - startMs);
+    }
+    if (clouds >= 2) {
+        const double spanMs = static_cast<double>(g_lastCloudMs.load() - g_firstCloudMs.load());
+        std::printf("measured fps      : %.3f  (%d intervals over %.0f ms)\n",
+                    (clouds - 1) * 1000.0 / spanMs, clouds - 1, spanMs);
+        std::printf("cloud gap min/max : %.1f / %.1f ms\n",
+                    g_gapMinMs.load(), g_gapMaxMs.load());
+    }
+    std::printf("bbox cost in cb   : %.1f ms (last callback)\n", g_bboxCostMs.load());
+    std::printf("self stopped      : %s\n", selfStopped ? "yes" : "no");
     std::printf("event loop        : %s\n", withEventLoop ? "processEvents in loop" : "none");
     std::printf("===================\n");
 
-    return (g_cloudCount.load() > 0) ? 0 : 7;
+    return (clouds > 0) ? 0 : 7;
 }
 
 // ============================================================
