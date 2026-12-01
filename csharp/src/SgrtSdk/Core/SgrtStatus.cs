@@ -2,7 +2,7 @@ namespace SgrtSdk
 {
     /// <summary>
     /// 公共层的操作结果，只描述 SGRTSdk 自身（版本校验、初始化）的结果。
-    /// 不映射也不替代三个原生模块各自的返回码，详见 docs/architecture.md。
+    /// 不映射也不替代两个原生模块各自的返回码，详见 docs/architecture.md。
     /// </summary>
     public enum SgrtStatus
     {

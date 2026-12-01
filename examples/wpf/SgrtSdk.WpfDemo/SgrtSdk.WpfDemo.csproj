@@ -1,8 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!--
-    最小 WPF 示例：一个按钮处理合成 kV 图，一个按钮枚举 BPS 相机。
-    原生 DLL 通过 PATH 解析；运行前把 out\SGRTSdk\bin\x64 加入 PATH。
+    最小 WPF 示例：一个按钮枚举 BPS 相机。
+    原生 DLL 通过 PATH 解析；运行前把 out\SGRTSdk\bin\core 与 bin\driver 加入 PATH。
   -->
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
@@ -22,11 +22,10 @@
 
   <!-- 若本机构建目录里已有原生 DLL，构建后一并拷到输出目录，便于直接运行 -->
   <Target Name="CopyNativeDlls" AfterTargets="Build"
-          Condition="Exists('..\..\..\build\release\KvProcessing.dll')">
+          Condition="Exists('..\..\..\build\release\BPSSDK.dll')">
     <ItemGroup>
       <NativeRuntime Include="..\..\..\build\release\BPSSDK.dll" />
       <NativeRuntime Include="..\..\..\build\release\RegistrationDLL.dll" />
-      <NativeRuntime Include="..\..\..\build\release\KvProcessing.dll" />
     </ItemGroup>
     <Copy SourceFiles="@(NativeRuntime)" DestinationFolder="$(OutDir)"
           SkipUnchangedFiles="true" ContinueOnError="true" />

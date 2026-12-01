@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!--
-    SgrtSdk —— BPS / Registration / KV 三个原生模块的统一托管绑定。
+    SgrtSdk —— BPS / Registration 两个原生模块的统一托管绑定。
     无 WPF 依赖，可被控制台、服务、WinForms、WPF 共用。
     原生 DLL 需与宿主进程同目录（或已在 PATH 中）；宿主必须是 x64。
   -->
@@ -20,7 +20,7 @@
     <Version>1.0.0</Version>
     <AssemblyVersion>1.0.0.0</AssemblyVersion>
     <FileVersion>1.0.0.0</FileVersion>
-    <Description>SGRTSdk managed bindings: BPS structured light, point-cloud registration, kV marker tracking.</Description>
+    <Description>SGRTSdk managed bindings: BPS structured light and point-cloud registration.</Description>
   </PropertyGroup>
 
 </Project>

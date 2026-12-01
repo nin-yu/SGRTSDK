@@ -2,7 +2,7 @@
 # consumer_qmake —— 外部 qmake 工程消费 SGRTSdk 交付包的最小样例
 #
 # 只依赖 out\SGRTSdk（由 scripts\package_sdk.bat 生成）：
-#   include(SGRTSdk.pri)  → 头文件路径、3 个导入库、post-link 复制 DLL
+#   include(SGRTSdk.pri)  → 头文件路径、2 个导入库、post-link 复制 DLL
 #   #include "SgrtSdk.h"  → 伞头
 #
 # 构建：cd tests\consumer_qmake && qmake && jom

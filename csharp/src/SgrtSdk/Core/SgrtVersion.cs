@@ -1,5 +1,4 @@
 using SgrtSdk.Bps;
-using SgrtSdk.Kv;
 using SgrtSdk.Registration;
 
 namespace SgrtSdk
@@ -20,14 +19,13 @@ namespace SgrtSdk
         public static System.Version Current { get; } = new System.Version(Major, Minor, Patch);
 
         /// <summary>
-        /// 校验三个原生 DLL 的 ABI 版本均为 1；任一不匹配立即抛
+        /// 校验两个原生 DLL 的 ABI 版本均为 1；任一不匹配立即抛
         /// <see cref="SgrtSdkException"/>，异常中带模块名与原生版本号。
         /// </summary>
         public static void RequireAll()
         {
             Require("BPS", BpsNative.bps_abi_version());
             Require("Registration", RegNative.reg_abi_version());
-            Require("KV", KvNative.kv_abi_version());
         }
 
         /// <summary>非异常版本的 <see cref="RequireAll"/>。</summary>

@@ -2,7 +2,7 @@
 
   <!--
     统一冒烟：不需要相机、投影仪或 UI。
-    需要原生 DLL 与第三方运行库在 PATH 中（通常指向 out\SGRTSdk\bin\x64）。
+    需要原生 DLL 与第三方运行库在 PATH 中（通常指向 out\SGRTSdk\bin\core 与 bin\driver）。
   -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
