@@ -18,8 +18,10 @@ class BpsCallbackRegistry
 public:
     int addCloud(BpsCloudCallback cb, void* userData);
     int addStatus(BpsStatusCallback cb, void* userData);
+    int addFrame(BpsFrameCallback cb, void* userData);
     bool removeCloud(int subscriptionId);
     bool removeStatus(int subscriptionId);
+    bool removeFrame(int subscriptionId);
     void clear();
 
     /// 在处理线程上直接回调所有点云订阅者（本 DLL 不引入队列信号）
@@ -28,15 +30,22 @@ public:
     /// 直接回调所有状态订阅者；msg 可为 nullptr
     void emitStatus(BpsHandle h, int code, const char* msg);
 
+    /// 直接回调所有预览帧订阅者；data 生命周期由调用方保证
+    void emitFrame(BpsHandle h, const unsigned char* data, int width, int height,
+                   int step, int pixelFormat, double fps);
+
     size_t cloudCount() const;
     size_t statusCount() const;
+    size_t frameCount() const;
 
 private:
     struct CloudEntry  { int id; BpsCloudCallback cb;  void* userData; };
     struct StatusEntry { int id; BpsStatusCallback cb; void* userData; };
+    struct FrameEntry  { int id; BpsFrameCallback cb;  void* userData; };
 
     mutable std::mutex      m_mutex;
     std::vector<CloudEntry>  m_cloud;
     std::vector<StatusEntry> m_status;
+    std::vector<FrameEntry>  m_frame;
     int m_nextId = 1;
 };

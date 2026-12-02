@@ -1,4 +1,4 @@
-# ============================================================
+﻿# ============================================================
 # make_manifest.ps1 - build manifest.json for the SGRTSdk package
 #
 # Version policy:
@@ -32,6 +32,27 @@ $minor = Get-VersionField 'SGRTSDK_VERSION_MINOR'
 $patch = Get-VersionField 'SGRTSDK_VERSION_PATCH'
 $abi = Get-VersionField 'SGRTSDK_ABI_VERSION'
 $pkgVersion = "$major.$minor.$patch"
+
+# ---------- 1b. 各模块 ABI 版本 ----------
+# 与 sgrt_version.h 的公共 abiVersion 不同：BPS / Registration 的 layout 版本
+# 分别由各自 C 头的 BPS_ABI_VERSION / REG_ABI_VERSION 单独维护。
+function Get-AbiField([string]$header, [string]$name) {
+    if (-not (Test-Path $header)) { throw "ABI header not found: $header" }
+    $text = Get-Content $header -Raw
+    if ($text -match "$name\s+(\d+)") { return [int]$Matches[1] }
+    throw "cannot parse $name from $header"
+}
+
+$bpsAbiHeader = Join-Path $Root 'include\sgrt\bps\bps_c_api.h'
+$bpsAbi = Get-AbiField $bpsAbiHeader 'BPS_ABI_VERSION'
+
+# RegistrationDLL 的公共 C 头不在本仓库维护（由 package_sdk.bat 从 Mono-BPS 收集），
+# 优先读仓库 include 树，缺失时回退到交付产物 out\SGRTSdk\include 树。
+$regAbiHeader = Join-Path $Root 'include\sgrt\registration\registration_c_api.h'
+if (-not (Test-Path $regAbiHeader)) {
+    $regAbiHeader = Join-Path $Root 'out\SGRTSdk\include\sgrt\registration\registration_c_api.h'
+}
+$regAbi = Get-AbiField $regAbiHeader 'REG_ABI_VERSION'
 
 # ---------- 2. component versions ----------
 $components = New-Object System.Collections.Generic.List[object]
@@ -75,6 +96,8 @@ $manifest = [ordered]@{
     package    = 'SGRTSdk'
     version    = $pkgVersion
     abiVersion = $abi
+    bpsAbiVersion = $bpsAbi
+    regAbiVersion = $regAbi
     builtAt    = (Get-Date).ToString('yyyy-MM-ddTHH:mm:ssK')
     layers     = [ordered]@{ core = $layerCount['core']; driver = $layerCount['driver'] }
     sources    = [ordered]@{
@@ -94,6 +117,8 @@ Write-Host "  manifest : $manifestPath"
 $verTxt = Join-Path $Dest 'VERSION.txt'
 if (Test-Path $verTxt) {
     Add-Content -Path $verTxt -Value "package: SGRTSdk $pkgVersion (abi $abi)" -Encoding UTF8
+    Add-Content -Path $verTxt -Value "bps abi: $bpsAbi" -Encoding UTF8
+    Add-Content -Path $verTxt -Value "reg abi: $regAbi" -Encoding UTF8
 }
 
 # ---------- 5. release archive ----------

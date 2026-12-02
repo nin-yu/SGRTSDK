@@ -32,11 +32,14 @@ namespace SgrtSdk.Bps
         Cuda = 1
     }
 
-    /// <summary>重建模式。</summary>
+    /// <summary>重建模式（与 bps_config.h 的 BPS_MODE_* 同值）。</summary>
     public enum BpsReconMode
     {
         OneShot = 0,
-        Online = 1
+        Online = 1,
+
+        /// <summary>单次重建但丢弃首批（外差法启动瞬态）；1.1.0 新增封装。</summary>
+        OneShotSkipFirst = 2
     }
 
     /// <summary>状态/错误回调的 code 分段（与 include/sgrt/bps/bps_config.h 同值）。</summary>
@@ -45,6 +48,9 @@ namespace SgrtSdk.Bps
         public const int ReconStarted = 1001;
         public const int ReconStopped = 1002;
         public const int DeviceInfo = 1003;
+        public const int ReconPaused = 1004;
+        public const int ReconResumed = 1005;
+        public const int OneShotDone = 1006;
 
         public const int WarnBatchDropped = 2001;
         public const int WarnEmptyCloud = 2002;
@@ -53,6 +59,7 @@ namespace SgrtSdk.Bps
         public const int ErrRecon = 3002;
         public const int ErrProjector = 3003;
         public const int ErrCamera = 3004;
+        public const int ErrReconAbort = 3005;
     }
 
     /// <summary>相机设备信息（只读枚举结果）。</summary>
@@ -178,5 +185,74 @@ namespace SgrtSdk.Bps
 
         public bool IsWarning => Code >= 2000 && Code < 3000;
         public bool IsError => Code >= 3000;
+    }
+
+    /// <summary>投影仪播放状态（bpsGetProjectorState 返回值）。</summary>
+    public enum BpsProjectorState
+    {
+        Stop = 0,
+        Pause = 1,
+        Run = 2
+    }
+
+    /// <summary>预览帧像素格式（与 bps_c_api.h 的 BPS_PIXEL_* 同值）。</summary>
+    public static class BpsPixelFormats
+    {
+        public const int Mono8 = 1;
+        public const int Bgr8 = 2;
+    }
+
+    /// <summary>最近一次统计快照（bpsGetStats 输出）。</summary>
+    public sealed class BpsStats
+    {
+        internal BpsStats(double fps, int pointCount, long batches, long droppedBatches)
+        {
+            Fps = fps;
+            PointCount = pointCount;
+            Batches = batches;
+            DroppedBatches = droppedBatches;
+        }
+
+        /// <summary>当前重建帧率。</summary>
+        public double Fps { get; }
+
+        /// <summary>最近一帧点数。</summary>
+        public int PointCount { get; }
+
+        /// <summary>累计处理批次数。</summary>
+        public long Batches { get; }
+
+        /// <summary>批次源丢弃的半批次数（不含管线内部队列满丢批）。</summary>
+        public long DroppedBatches { get; }
+    }
+
+    /// <summary>一帧预览图像；Data 已在回调内拷贝，可安全跨线程保留。</summary>
+    public sealed class BpsFrameEventArgs
+    {
+        internal BpsFrameEventArgs(byte[] data, int width, int height,
+                                   int step, int pixelFormat, double fps)
+        {
+            Data = data;
+            Width = width;
+            Height = height;
+            Step = step;
+            PixelFormat = pixelFormat;
+            Fps = fps;
+        }
+
+        /// <summary>图像数据（已拷贝）；每行字节数见 <see cref="Step"/>。</summary>
+        public byte[] Data { get; }
+
+        public int Width { get; }
+        public int Height { get; }
+
+        /// <summary>每行字节数。</summary>
+        public int Step { get; }
+
+        /// <summary><see cref="BpsPixelFormats"/> 中的 Mono8 / Bgr8。</summary>
+        public int PixelFormat { get; }
+
+        /// <summary>当前预览帧率。</summary>
+        public double Fps { get; }
     }
 }

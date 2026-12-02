@@ -85,6 +85,21 @@ bool BpsOrchestrator::openDevices(const BpsDeviceConfig& cfg, std::string& err)
         rollback();
         return false;
     }
+    m_projectorCount = projectorCount;
+
+    // 未指定投影仪时自动选第一台（宿主可随后用 bpsGetProjectorSerial 枚举）
+    if (m_cfg.projectorSerialNumber[0] == '\0') {
+        char sn[BPS_MAX_SERIAL_LEN] = {0};
+        if (PC_GetSerialAtIndex(0, sn, sizeof(sn)) <= 0) {
+            err = "projector serial is empty and auto-select failed";
+            rollback();
+            return false;
+        }
+        std::strncpy(m_cfg.projectorSerialNumber, sn,
+                     sizeof(m_cfg.projectorSerialNumber) - 1);
+        m_cfg.projectorSerialNumber[sizeof(m_cfg.projectorSerialNumber) - 1] = '\0';
+        qDebug() << "[BPSSDK] projector auto-selected:" << m_cfg.projectorSerialNumber;
+    }
 
     if (PC_InitProjector(cfg.projectorSerialNumber) == 0) {
         err = std::string("PC_InitProjector failed for projector SN '")
@@ -93,6 +108,9 @@ bool BpsOrchestrator::openDevices(const BpsDeviceConfig& cfg, std::string& err)
         return false;
     }
     m_projectorInited = true;
+
+    // 预览控制器需要相机句柄；放在 openDevices 成功后，避免 closeDevices 后悬空
+    m_preview.setCamera(m_camera);
 
     qDebug() << "[BPSSDK] devices ready; projectors detected:" << projectorCount;
     return true;
@@ -116,6 +134,9 @@ void BpsOrchestrator::rollback()
 
 void BpsOrchestrator::closeDevices()
 {
+    // 预览占用相机流，必须先停；随后同步失效句柄，防止控制器持有已关闭的会话
+    m_preview.stop();
+
     if (m_projectorInited) {
         stopProjector();
         PC_CloseProjector(m_cfg.projectorSerialNumber);
@@ -130,6 +151,105 @@ void BpsOrchestrator::closeDevices()
         CCS_Close(m_camera);
         m_camera = CC_INVALID_SESSION;
     }
+    m_preview.setCamera(CC_INVALID_SESSION);
+}
+
+bool BpsOrchestrator::projectorSerial(int index, std::string& out) const
+{
+    if (!m_usbInited || index < 0 || index >= m_projectorCount) {
+        return false;
+    }
+    char buf[BPS_MAX_SERIAL_LEN] = {0};
+    if (PC_GetSerialAtIndex(index, buf, sizeof(buf)) <= 0) {
+        return false;
+    }
+    out = buf;
+    return true;
+}
+
+bool BpsOrchestrator::setCameraParams(float exposureUs, float gainDb, std::string& err)
+{
+    if (m_camera == CC_INVALID_SESSION) {
+        err = "camera not open";
+        return false;
+    }
+    if (exposureUs > 0.0f) {
+        if (CCS_SetExposure(m_camera, exposureUs) != 1) {
+            err = "CCS_SetExposure failed";
+            return false;
+        }
+        m_cfg.cameraExposureUs = exposureUs;
+    }
+    if (gainDb > 0.0f) {
+        if (CCS_SetGain(m_camera, gainDb) != 1) {
+            err = "CCS_SetGain failed";
+            return false;
+        }
+        m_cfg.cameraGain = gainDb;
+    }
+    return true;
+}
+
+bool BpsOrchestrator::getCameraParams(float* exposureUs, float* gainDb) const
+{
+    if (m_camera == CC_INVALID_SESSION) {
+        return false;
+    }
+    if (exposureUs) {
+        CCS_GetExposure(m_camera, exposureUs);
+    }
+    if (gainDb) {
+        CCS_GetGain(m_camera, gainDb);
+    }
+    return true;
+}
+
+bool BpsOrchestrator::getResolution(int* width, int* height) const
+{
+    if (m_camera == CC_INVALID_SESSION) {
+        return false;
+    }
+    return CCS_GetResolution(m_camera, width, height) == 1;
+}
+
+bool BpsOrchestrator::setProjectorParams(int ledCurrent, int projTag,
+                                         int exposureUs, int trigger)
+{
+    bool ledOk = true;
+    if (ledCurrent > 0) {
+        m_cfg.ledCurrent = ledCurrent;
+    }
+    if (projTag > 0) {
+        m_cfg.projectorPatternIndex = projTag;
+    }
+    if (exposureUs > 0) {
+        m_cfg.exposureUs = exposureUs;
+    }
+    if (trigger >= 0) {
+        m_cfg.projectorTrigger = trigger;
+    }
+
+    // 运行中只有 LED 可以立即下发（不打断当前播放）；图案/曝光/触发下次 start 生效
+    if (m_projectorInited && ledCurrent > 0) {
+        const unsigned char led =
+            static_cast<unsigned char>(ledCurrent > 255 ? 255 : ledCurrent);
+        if (!PC_SetLedCurrents(m_cfg.projectorSerialNumber, led, led, led)) {
+            qWarning() << "[BPSSDK] PC_SetLedCurrents failed:" << ledCurrent;
+            ledOk = false;
+        }
+    }
+    return ledOk;
+}
+
+bool BpsOrchestrator::startPreview(FrameSink sink, std::string& err)
+{
+    // 实现已抽到 BpsPreviewController；这里只做转发，保持 C ABI 行为不变
+    return m_preview.start(std::move(sink), err);
+}
+
+void BpsOrchestrator::stopPreview()
+{
+    m_preview.stop();
 }
 
 bool BpsOrchestrator::startProjector(std::string& err)

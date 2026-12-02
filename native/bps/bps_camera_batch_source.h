@@ -5,6 +5,7 @@
 #include "CameraControlAPI.h"                 // CameraControlDLL: CCS_*
 
 #include <atomic>
+#include <functional>
 #include <mutex>
 #include <string>
 
@@ -28,6 +29,13 @@ public:
     BpsCameraBatchSource(CC_SessionHandle camera,
                          int framesPerBatch,
                          const std::string& hwTriggerSource,
+                         std::atomic<bool>* paused = nullptr,
+                         bool skipFirstBatch = false,
+                         /// 异常观察器：上报 2001（取帧停滞）/ 3004（采集中断），
+                         /// 由 bps_c_api.cpp 统一做 1Hz 限流、发射状态回调、
+                         /// 递增连续错误计数并判定 3005。设计性丢批（暂停半批、
+                         /// 恢复首批、外差首帧瞬态）不经过此通道。
+                         std::function<void(int code, const char* msg)> issueReporter = nullptr,
                          QObject* parent = nullptr);
     ~BpsCameraBatchSource() override;
 
@@ -41,8 +49,12 @@ public:
     /// 最近一次错误描述（线程安全）
     std::string lastError() const;
 
+    /// 被丢弃的半批次数（暂停/重置批次时累加）
+    long long discardCount() const { return m_discardCount.load(); }
+
 private:
     void setError(const std::string& msg);
+    void reportIssue(int code, const char* msg);
 
     CC_SessionHandle m_camera;
     int              m_framesPerBatch;
@@ -52,8 +64,23 @@ private:
     std::atomic<bool> m_stopped{false};
     std::atomic<bool> m_discardCurrentBatch{false};
 
+    /// 暂停标志（会话持有）；置位时 nextBatch 挂起而不是返回空批
+    std::atomic<bool>* m_paused = nullptr;
+    std::atomic<long long> m_discardCount{0};
+
+    /// 丢弃首批（外差法启动瞬态）
+    bool m_skipFirstBatch = false;
+    bool m_skippedFirst = false;
+
+    /// 暂停→恢复后的首批同样不可靠（投影仪重启瞬态）
+    bool m_wasPaused = false;
+    bool m_skipResumeBatch = false;
+
     mutable std::mutex m_errMutex;
     std::string        m_lastError;
+
+    /// 异常观察器（会话持有，生命周期长于 source）
+    std::function<void(int, const char*)> m_issueReporter;
 
     // 复用帧缓冲，避免每帧 malloc（一次批次 ~9 帧 × ~2.3MB）
     unsigned char* m_frameBuffer = nullptr;

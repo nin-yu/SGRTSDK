@@ -24,7 +24,7 @@ namespace SgrtSdk.Registration
     /// </summary>
     public sealed class RegistrationEngine : SafeHandleZeroOrMinusOneIsInvalid
     {
-        public const int AbiVersion = 1;
+        public const int AbiVersion = 2;
 
         public RegistrationEngine() : base(true)
         {
@@ -75,10 +75,30 @@ namespace SgrtSdk.Registration
                   "regLoadTargetCloudFromBuffer");
         }
 
-        /// <summary>设置配准参数。</summary>
+        /// <summary>设置配准参数。mode 取 0..4、algorithm 取 0..3，越界直接抛异常，不静默映射。</summary>
         public void SetParams(RegParamsC parameters)
         {
             RequireAlive();
+            // mode 分支：1.1.0 新增 DynamicFree(4)，沿用 DynamicTrack 预设但按 algorithm 生效
+            switch ((RegMode)parameters.mode)
+            {
+                case RegMode.StaticPipeline:
+                case RegMode.StaticCoarse:
+                case RegMode.StaticFine:
+                case RegMode.DynamicTrack:
+                case RegMode.DynamicFree:
+                    break;
+                default:
+                    throw new ArgumentOutOfRangeException(
+                        nameof(parameters), parameters.mode, "mode must be 0..4");
+            }
+            // algorithm 必须与 C 头 0..3 一致；越界不映射到任何合法值
+            if (parameters.algorithm < (int)RegAlgorithm.PointToPointIcp ||
+                parameters.algorithm > (int)RegAlgorithm.Ndt)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(parameters), parameters.algorithm, "algorithm must be 0..3");
+            }
             RegNative.regSetParams(Handle, ref parameters);
         }
 

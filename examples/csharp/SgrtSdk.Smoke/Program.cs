@@ -1,7 +1,7 @@
 // SgrtSdk.Smoke —— 统一托管层冒烟：无硬件、无 UI。
 //
 // 覆盖：
-//   1) 两个模块的 ABI 版本均为 1
+//   1) 三个 ABI：sgrt 1 / bps 1 / reg 2
 //   2) 结构体 layout 与原生头一致
 //   3) BPS 相机枚举在无设备时不崩溃
 //   4) Registration 两份相同点云得到单位变换且收敛
@@ -56,14 +56,17 @@ internal static class Program
     private static void CheckAbi()
     {
         Console.WriteLine("\n[abi]");
+        // 1.1.0: sgrt 1 / bps 1 / reg 2 (reg bumped after algorithm enum fix)
+        var what = $"ABI sgrt={SgrtVersion.AbiVersion} " +
+                   $"bps={SgrtVersion.BpsAbiVersion} reg={SgrtVersion.RegAbiVersion}";
         try
         {
             SgrtVersion.RequireAll();
-            Check("BPS/Registration ABI = 1", true);
+            Check(what, true);
         }
         catch (Exception e)
         {
-            Check("BPS/Registration ABI = 1", false, e.Message);
+            Check(what, false, e.Message);
         }
     }
 

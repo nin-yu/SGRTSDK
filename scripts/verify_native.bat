@@ -42,7 +42,7 @@ REM any runtime DLL missing from the package must fail here, not be masked by th
 set "PATH=%SGRT_PKG_PATH%;%PATH%"
 pushd "%VERIFY%"
 
-echo === [1/2] SgrtSdk.Smoke ===
+echo === [1/3] SgrtSdk.Smoke ===
 REM Smoke loads CameraControlDLL, so the known D7 (0xC0000409) may overwrite the exit code.
 REM Check the log for logical failures as well.
 set "SMOKE_LOG=%VERIFY%\SgrtSdk.Smoke.log"
@@ -60,9 +60,9 @@ if not "!RC!"=="0" (
 )
 if "!SMOKE_BAD!"=="1" ( echo [FAIL] SgrtSdk.Smoke & set "FAIL=1" ) else ( echo [PASS] SgrtSdk.Smoke )
 
-echo === [2/2] BpsSdkTestApp ===
+echo === [2/3] BpsSdkTestApp ===
 if defined SGRT_BPS_ARGS (
-    BpsSdkTestApp.exe %SGRT_BPS_ARGS%
+    BpsSdkTestApp.exe %SGRT_BPS_ARGS% --with-event-loop
 ) else (
     echo [INFO] no SGRT_BPS_ARGS: camera enumeration only
     BpsSdkTestApp.exe
@@ -75,6 +75,28 @@ if "!RC!"=="0" (
     echo [KNOWN] BpsSdkTestApp exit 0xC0000409 - CameraControlDLL exit-time abort ^(D7^)
 ) else (
     echo [FAIL] BpsSdkTestApp RC=!RC! & set "FAIL=1"
+)
+
+echo === [3/3] BpsSdkTestApp four subcommands ===
+REM 1.1.0 gate: combined --preview / --pause / --oneshot / --stats.
+REM With SGRT_BPS_ARGS the real hardware scenarios run; without it the testapp
+REM only parses the flags, prints [SKIP] and opens no device.
+REM These flags are parsed by the testapp itself and do not shift the positional
+REM camera SN / projector SN / calibration XML arguments.
+if defined SGRT_BPS_ARGS (
+    BpsSdkTestApp.exe %SGRT_BPS_ARGS% --preview 3 --pause --oneshot --stats --with-event-loop
+) else (
+    echo [INFO] no SGRT_BPS_ARGS: subcommand parse/skip only
+    BpsSdkTestApp.exe --preview 2 --pause --oneshot --stats
+)
+set "RC=!ERRORLEVEL!"
+if "!RC!"=="0" (
+    echo [PASS] subcommands
+) else if "!RC!"=="-1073740791" (
+    REM 0xC0000409: CameraControlDLL calls MV_CC_Finalize inside DLL_PROCESS_DETACH (D7).
+    echo [KNOWN] subcommands exit 0xC0000409 - CameraControlDLL exit-time abort ^(D7^)
+) else (
+    echo [FAIL] subcommands RC=!RC! & set "FAIL=1"
 )
 
 popd

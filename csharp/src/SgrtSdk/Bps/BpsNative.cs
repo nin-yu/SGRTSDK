@@ -10,6 +10,25 @@ namespace SgrtSdk.Bps
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
     internal delegate void BpsStatusCallback(ulong h, int code, IntPtr msg, IntPtr userData);
 
+    /// <summary>预览帧回调；data 指向的图像缓冲在回调返回后失效。</summary>
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    internal delegate void BpsFrameCallback(
+        ulong h, IntPtr data, int width, int height, int step,
+        int pixelFormat, double fps, IntPtr userData);
+
+    /// <summary>投影仪设备信息（bpsGetProjectorSerial 输出；字段顺序与 bps_config.h 一致）。</summary>
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Ansi)]
+    public struct BpsProjectorInfo
+    {
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 64)]
+        public string serialNumber;
+
+        public int connected;
+
+        /// <summary>是否已连接。</summary>
+        public bool IsConnected => connected != 0;
+    }
+
     /// <summary>BPSSDK.dll 的原始 P/Invoke 声明。</summary>
     internal static class BpsNative
     {
@@ -75,6 +94,69 @@ namespace SgrtSdk.Bps
 
         [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
         internal static extern int bpsUnregisterStatusCallback(ulong h, int subscriptionId);
+
+        // 投影仪 / 相机运行时参数
+        [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int bpsGetProjectorCount(ulong h);
+
+        [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int bpsGetProjectorSerial(
+            ulong h, int index, out BpsProjectorInfo info);
+
+        [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int bpsSetCameraParams(
+            ulong h, float exposureUs, float gainDb);
+
+        [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int bpsGetCameraParams(
+            ulong h, out float exposureUs, out float gainDb);
+
+        [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int bpsGetCameraResolution(
+            ulong h, out int width, out int height);
+
+        [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int bpsSetProjectorParams(
+            ulong h, int ledCurrent, int projTag, int exposureUs, int trigger);
+
+        [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int bpsGetProjectorState(ulong h);
+
+        // 重建运行时控制
+        [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int bpsSetFramesPerBatch(ulong h, int framesPerBatch);
+
+        [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int bpsPauseRecon(ulong h);
+
+        [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int bpsResumeRecon(ulong h);
+
+        [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int bpsIsReconPaused(ulong h);
+
+        // 预览帧回调（与重建互斥）
+        [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int bpsRegisterFrameCallback(
+            ulong h, BpsFrameCallback cb, IntPtr userData);
+
+        [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int bpsUnregisterFrameCallback(ulong h, int subscriptionId);
+
+        [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int bpsStartPreview(ulong h);
+
+        [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int bpsStopPreview(ulong h);
+
+        [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int bpsIsPreviewing(ulong h);
+
+        // 统计
+        [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int bpsGetStats(
+            ulong h, out double fps, out int pointCount,
+            out long batches, out long droppedBatches);
 
         internal static string Utf8(IntPtr p)
         {

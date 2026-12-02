@@ -50,9 +50,17 @@ typedef struct BpsReconParams {
     int    cloudOutputDecimate;   ///< <=1 输出全量；>1 时每 N 点取 1 点后回调
 } BpsReconParams;
 
+/// 投影仪设备信息（bpsGetProjectorSerial 的查询结果载体）
+typedef struct BpsProjectorInfo {
+    char serialNumber[BPS_MAX_SERIAL_LEN];  ///< 投影仪 tag / 序列号
+    int  connected;                         ///< 1=已连接
+} BpsProjectorInfo;
+
 /// 重建模式（bpsStartRecon 的 mode 参数）
 #define BPS_MODE_ONESHOT 0
 #define BPS_MODE_ONLINE  1
+/// 单次重建，但丢弃首批（外差法启动瞬态）；行为与 TwoShot 的第二次一致
+#define BPS_MODE_ONESHOT_SKIP_FIRST 2
 
 // ============================================================
 // 状态回调 code 分段（正值；错误码见 bps_c_api.h 负数段）
@@ -60,11 +68,15 @@ typedef struct BpsReconParams {
 #define BPS_STATUS_RECON_STARTED   1001
 #define BPS_STATUS_RECON_STOPPED   1002
 #define BPS_STATUS_DEVICE_INFO     1003
+#define BPS_STATUS_RECON_PAUSED    1004  ///< bpsPauseRecon 成功（管线保留、标定未重载）
+#define BPS_STATUS_RECON_RESUMED   1005  ///< bpsResumeRecon 成功
+#define BPS_STATUS_ONESHOT_DONE    1006  ///< OneShot 已产出点云；宿主应调用 bpsStopRecon 释放管线
 
-#define BPS_WARN_BATCH_DROPPED     2001  ///< 有界队列满，丢弃最旧批次
+#define BPS_WARN_BATCH_DROPPED     2001  ///< 有界队列满，丢弃最旧批次（1Hz 限流）
 #define BPS_WARN_EMPTY_CLOUD       2002  ///< 重建结果为空点云
 
 #define BPS_ERR_DEVICE             3001  ///< 设备打开/通信失败
 #define BPS_ERR_RECON              3002  ///< 重建过程异常
 #define BPS_ERR_PROJECTOR          3003  ///< 投影仪启停/播放状态异常
 #define BPS_ERR_CAMERA             3004  ///< 相机采集中断
+#define BPS_ERR_RECON_ABORT        3005  ///< 连续错误达阈值，宿主应停止重建

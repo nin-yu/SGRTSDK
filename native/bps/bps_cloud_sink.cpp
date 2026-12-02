@@ -6,12 +6,17 @@
 
 BpsCloudSink::BpsCloudSink(BpsCallbackRegistry* registry, BpsHandle handle,
                            int decimate, std::atomic<bool>* runningFlag,
+                           BpsStats* stats, bool oneshot,
+                           std::function<void(bool, int, const char*)> resultReporter,
                            QObject* parent)
     : IPointCloudSink(parent)
     , m_registry(registry)
     , m_handle(handle)
     , m_decimate(decimate > 1 ? decimate : 1)
     , m_runningFlag(runningFlag)
+    , m_stats(stats)
+    , m_oneshot(oneshot)
+    , m_resultReporter(std::move(resultReporter))
 {
 }
 
@@ -23,8 +28,16 @@ void BpsCloudSink::consume(PointCloudT::Ptr cloud,
         return;
     }
     if (cloud->empty()) {
-        m_registry->emitStatus(m_handle, BPS_WARN_EMPTY_CLOUD,
-                               "reconstruction produced an empty point cloud");
+        // 空云是可恢复错误：交给 bps_c_api.cpp 统一做 1Hz 限流发射 2002、
+        // 递增连续错误计数并在达到阈值时发 3005。此处不直接 emitStatus，
+        // 避免与限流逻辑重复发射。
+        if (m_resultReporter) {
+            m_resultReporter(false, BPS_WARN_EMPTY_CLOUD,
+                             "reconstruction produced an empty point cloud");
+        } else {
+            m_registry->emitStatus(m_handle, BPS_WARN_EMPTY_CLOUD,
+                                   "reconstruction produced an empty point cloud");
+        }
         return;
     }
 
@@ -55,8 +68,19 @@ void BpsCloudSink::consume(PointCloudT::Ptr cloud,
     m_hasLastEmit  = true;
     m_lastCount    = static_cast<int>(count);
 
+    if (m_stats) {
+        m_stats->fps.store(m_lastFps);
+        m_stats->pointCount.store(m_lastCount);
+        m_stats->batches.fetch_add(1);
+    }
+
     // 在处理线程上直接回调（不引入队列信号）
     m_registry->emitCloud(m_handle, out, static_cast<int>(count), m_lastFps);
+
+    // 成功一帧 → 复位连续错误计数（3005 状态机）
+    if (m_resultReporter) {
+        m_resultReporter(true, 0, nullptr);
+    }
 }
 
 void BpsCloudSink::finish()
@@ -64,5 +88,18 @@ void BpsCloudSink::finish()
     // 管线结束（OneShot 自然完成或 Online 被停止）→ 清零运行标志
     if (m_runningFlag) {
         m_runningFlag->store(false);
+    }
+    if (m_finished.exchange(true)) {
+        return;
+    }
+    // OneShot 自然完成：通知宿主。不在此处停投影仪/停管线——本函数运行在
+    // worker 线程，宿主应在 GUI 线程收到 1006 后调用 bpsStopRecon。
+    //
+    // D6 契约（等价实现，勿改成 sink 自停）：若在这里调用 pipeline->stop()，
+    // worker 线程会等待自己退出而死锁；故自停职责由宿主收 1006 后调
+    // bpsStopRecon 承担（见 bps_c_api.h / docs/verification.md）。
+    if (m_oneshot && m_registry) {
+        m_registry->emitStatus(m_handle, BPS_STATUS_ONESHOT_DONE,
+                               "oneshot done; call bpsStopRecon to release pipeline");
     }
 }

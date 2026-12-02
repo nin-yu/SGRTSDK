@@ -58,8 +58,10 @@ out\SGRTSdk\
   include\sgrt\          公共 C 头
   lib\                   2 个导入库
   lib\net8.0-windows\    SgrtSdk.dll + SgrtSdk.Wpf.dll
+  SGRTSdk.pri            外部 qmake 工程一行 include 即可接入
+  manifest.json          交付清单（sha256 / 版本 / ABI / 5 DLL 列表）
   examples\ docs\ licenses\
-  VERSION.txt
+  VERSION.txt            sgrt abi / bps abi / reg abi / managed 版本
 ```
 
 ## C 接口
@@ -67,13 +69,39 @@ out\SGRTSdk\
 ```c
 #include "SgrtSdk.h"          /* INCLUDEPATH 指向 include\sgrt 或 include */
 
-if (bps_abi_version() != 1 || reg_abi_version() != 1) {
+/* 1.1.0：三个 ABI 各自独立，配准算法枚举语义修正后 reg 升到 2 */
+if (bps_abi_version() != 1 || reg_abi_version() != 2) {
     /* 拒绝使用 */
 }
 ```
 
 外部 qmake 工程只需 `include(SGRTSdk.pri)`：自动添加头文件路径、链接 2 个导入库，
 并在构建后复制运行库。
+
+### 1.1.0 新增 BPS API（17 个）
+
+| 分组 | API |
+| --- | --- |
+| 投影仪 / 相机参数 | `bpsGetProjectorCount`、`bpsGetProjectorSerial`、`bpsSetCameraParams`、`bpsGetCameraParams`、`bpsGetCameraResolution`、`bpsSetProjectorParams`、`bpsGetProjectorState` |
+| 批次与暂停 | `bpsSetFramesPerBatch`、`bpsPauseRecon`、`bpsResumeRecon`、`bpsIsReconPaused` |
+| 预览 | `bpsRegisterFrameCallback`、`bpsUnregisterFrameCallback`、`bpsStartPreview`、`bpsStopPreview`、`bpsIsPreviewing` |
+| 统计 | `bpsGetStats` |
+
+### 状态码与 3005 停机
+
+`bps_config.h` 定义 `1001..1006` 状态、`2001/2002` 警告（SDK 内 1Hz 限流）、
+`3001..3005` 错误。`SgrtVersion.RequireAll()` 校验 `sgrt 1 / bps 1 / reg 2`。
+
+- **1006 / D6**：OneShot 完成后宿主**必须**调 `bpsStopRecon` 释放管线。
+  sink 不自停是刻意设计——worker 线程里 `pipeline->stop()` 会自等待死锁。
+- **3005**：连续 5 次可恢复错误（2001/2002/3002/3003/3004）后，SDK 停投影仪与
+  批次源、置 `running=false`，再发 3005；宿主同样应调 `bpsStopRecon`。
+  成功产出一次点云即复位计数。设计性丢批（暂停半批、恢复首批、外差首帧瞬态）
+  只计入 `bpsGetStats.droppedBatches`，不发 2001、不计连续错误。
+- **D4 暂停/恢复口径**：厂商 `PC_CloseProjector → PC_InitProjector` 会失败，
+  故 `bpsResumeRecon` 采用「停管线 → 重启重建」，会重新 `loadCalibration`。
+  验收口径为：暂停 10s 无 2001/2002/300x 刷屏、恢复首帧 ≤2s、恢复前后点数 ±5%、
+  标定 XML 的 mtime 与路径不变。详见 [docs/verification.md](docs/verification.md)。
 
 ## WPF 接入
 
@@ -99,8 +127,10 @@ session.StartOneShot();
 
 ## 验证分层
 
-1. `SgrtSdk.Smoke.exe`：两个 ABI、结构体 layout、BPS 枚举、Registration 单位变换、异常映射。
+1. `SgrtSdk.Smoke.exe`：三个 ABI（`sgrt 1 / bps 1 / reg 2`）、结构体 layout、BPS 枚举、Registration 单位变换、异常映射。
 2. `BpsSdkTestApp.exe`：无参数只枚举；`set SGRT_BPS_ARGS=<camSN> <projSN> <calibXml>` 做完整重建。
+   1.1.0 起支持 `--preview [SEC]` / `--pause` / `--oneshot` / `--stats` 四子命令（可组合），
+   `verify_native.bat` 的 `[3/3]` 步会接入；无设备参数时只做参数解析并明确 `[SKIP]`。
    已知 D7：CameraControlDLL 在 `DLL_PROCESS_DETACH` 调用 `MV_CC_Finalize`，退出码 `0xC0000409`，按 `[KNOWN]` 接受。
 3. `verify_wpf.bat`：构建 WPF 宿主；`set SGRT_WPF_APP=<前端 exe>` 时启动真实前端做人工检查。
 4. `verify_consumer.bat`：外部 qmake 工程只依赖交付包。

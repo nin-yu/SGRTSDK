@@ -1,8 +1,9 @@
+using System;
 using System.Runtime.InteropServices;
 
 namespace SgrtSdk.Registration
 {
-    /// <summary>配准模式（与 RegistrationDLL 的 regParams.mode 同值）。</summary>
+    /// <summary>配准模式（与 RegistrationDLL 的 regParams.mode 同值，取值 0..4）。</summary>
     public enum RegMode
     {
         /// <summary>NDT 粗对齐 + ICP 精配准（推荐）。</summary>
@@ -14,16 +15,27 @@ namespace SgrtSdk.Registration
         /// <summary>仅 ICP 精配准。</summary>
         StaticFine = 2,
 
-        /// <summary>轻量 ICP 热启动追踪（在线逐帧）。</summary>
-        DynamicTrack = 3
+        /// <summary>轻量 ICP 热启动追踪（在线逐帧）；此模式下 algorithm 固定为 ICP。</summary>
+        DynamicTrack = 3,
+
+        /// <summary>1.1.0 新增：沿用 DynamicTrack 预设，但按 algorithm 字段选择算法。</summary>
+        DynamicFree = 4
     }
 
-    /// <summary>配准算法（与 RegistrationDLL 的 regParams.algorithm 同值）。</summary>
+    /// <summary>
+    /// 配准算法（与 RegistrationDLL 的 regParams.algorithm 同值，取值 0..3）。
+    /// 1.1.0 修正了枚举语义：0=点对点 ICP，1=点对面 ICP，2=GICP，3=NDT。
+    /// </summary>
     public enum RegAlgorithm
     {
         PointToPointIcp = 0,
-        GeneralizedIcp = 1,
-        Ndt = 2
+        PointToPlaneIcp = 1,
+        Gicp = 2,
+        Ndt = 3,
+
+        /// <summary>旧名，语义等价于 <see cref="Gicp"/>；1.1.0 起值由 1 修正为 2。</summary>
+        [Obsolete("Use Gicp (2) or PointToPlaneIcp (1); 1.1.0 修正了算法枚举语义。")]
+        GeneralizedIcp = Gicp
     }
 
     /// <summary>配准参数；字段 &lt;=0 表示沿用模式预设值。</summary>

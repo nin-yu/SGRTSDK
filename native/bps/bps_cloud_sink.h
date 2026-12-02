@@ -2,9 +2,11 @@
 
 #include "reconstruction/io/point_cloud_sink.h"   // ReconDLL: IPointCloudSink
 #include "bps_callback_registry.h"
+#include "bps_stats.h"
 
 #include <atomic>
 #include <chrono>
+#include <functional>
 #include <vector>
 
 /// 点云回调接收器
@@ -22,6 +24,12 @@ class BpsCloudSink : public IPointCloudSink
 public:
     BpsCloudSink(BpsCallbackRegistry* registry, BpsHandle handle, int decimate,
                  std::atomic<bool>* runningFlag = nullptr,
+                 BpsStats* stats = nullptr,
+                 bool oneshot = false,
+                 /// 结果观察器：ok=true 表示成功产出点云（复位连续错误计数）；
+                 /// ok=false 上报空云等可恢复错误。由 bps_c_api.cpp 统一发射
+                 /// 状态回调、做 1Hz 限流并判定 3005，本类不直接决策。
+                 std::function<void(bool ok, int code, const char* msg)> resultReporter = nullptr,
                  QObject* parent = nullptr);
 
     void consume(PointCloudT::Ptr cloud,
@@ -39,6 +47,16 @@ private:
 
     /// 管线结束（含 OneShot 自然完成）时清零，使 bpsIsReconRunning 如实反映状态
     std::atomic<bool>*   m_runningFlag;
+
+    /// 统计输出（会话持有，生命周期长于 sink）
+    BpsStats*            m_stats = nullptr;
+
+    /// OneShot 完成时发 1006；Online 不发
+    bool                 m_oneshot = false;
+    std::atomic<bool>    m_finished{false};
+
+    /// 结果观察器（会话持有，生命周期长于 sink）
+    std::function<void(bool, int, const char*)> m_resultReporter;
 
     std::vector<float>   m_buffer;        ///< 复用缓冲，只在需要时扩容
     std::chrono::steady_clock::time_point m_lastEmitTime{};

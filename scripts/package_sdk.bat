@@ -108,6 +108,9 @@ copy /y "%SGRT_REG_SRC_DIR%\c_api\RegistrationDLL_exports.h" "%DEST%\include\sgr
 copy /y "%BIN%\BPSSDK.lib" "%DEST%\lib\" >nul || goto :fail
 copy /y "%BIN%\RegistrationDLL.lib" "%DEST%\lib\" >nul || goto :fail
 
+REM Consumer contract file: not built, but integrators need it next to the package.
+copy /y "%SGRT_ROOT%\SGRTSdk.pri" "%DEST%\SGRTSdk.pri" >nul || goto :fail
+
 set "MANAGED=%SGRT_MANAGED_OUT%"
 if not exist "%MANAGED%\SgrtSdk\bin\Release\net8.0\SgrtSdk.dll" (
     echo [ERROR] managed DLL missing - run scripts\build_native.bat first
@@ -146,8 +149,10 @@ if exist "%DEST%\bin\driver\*.dll" for %%F in ("%DEST%\bin\driver\*.dll") do set
 
 > "%DEST%\VERSION.txt" echo SGRTSdk package
 >> "%DEST%\VERSION.txt" echo built: %DATE% %TIME%
->> "%DEST%\VERSION.txt" echo managed: 1.0.0
+>> "%DEST%\VERSION.txt" echo managed: 1.1.0
 >> "%DEST%\VERSION.txt" echo sgrt abi: 1
+>> "%DEST%\VERSION.txt" echo bps abi: 1
+>> "%DEST%\VERSION.txt" echo reg abi: 2
 >> "%DEST%\VERSION.txt" echo bin\core dlls: %CORE_N%
 >> "%DEST%\VERSION.txt" echo bin\driver dlls: %DRIVER_N%
 call :commit "%SGRT_ROOT%" "sgrtsdk"

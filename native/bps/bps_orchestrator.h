@@ -1,8 +1,10 @@
 #pragma once
 
 #include "bps_config.h"
+#include "bps_preview.h"
 #include "CameraControlAPI.h"   // CC_SessionHandle / CC_INVALID_SESSION
 
+#include <functional>
 #include <string>
 
 /// 设备编排器（无 UI 依赖版）
@@ -33,10 +35,34 @@ public:
     CC_SessionHandle camera() const { return m_camera; }
     const std::string& triggerSource() const { return m_triggerSource; }
     int framesPerBatch() const { return m_framesPerBatch; }
+    void setFramesPerBatch(int n) { m_framesPerBatch = (n > 0) ? n : 9; }
+
+    /// 投影仪枚举（bpsCreate 内 detect 的结果缓存）
+    int projectorCount() const { return m_projectorCount; }
+    bool projectorSerial(int index, std::string& out) const;
+
+    /// 运行时相机参数（采集运行中也可调用；<=0 表示不设置）
+    bool setCameraParams(float exposureUs, float gainDb, std::string& err);
+    bool getCameraParams(float* exposureUs, float* gainDb) const;
+    bool getResolution(int* width, int* height) const;
+
+    /// 运行时投影仪参数：未运行时全部写入 m_cfg（下次 start 生效）；
+    /// 运行中仅 LED 立即下发
+    /// @return LED 立即下发是否成功；false 时调用方发 BPS_ERR_PROJECTOR(3003)，
+    ///         但不阻断播放（与 1.0.0 行为一致）
+    bool setProjectorParams(int ledCurrent, int projTag, int exposureUs, int trigger);
 
     /// 启动投影仪播放（trigger=0 内触发主设备 / 1、2 外触发从设备）
+    /// @return false 时 err 给出 PC_SendAndPlay / PC_SetLedCurrents 的失败原因，
+    ///         调用方据此发 BPS_ERR_PROJECTOR(3003)
     bool startProjector(std::string& err);
     void stopProjector();
+
+    /// 连续预览（与硬件触发重建互斥；实现已抽到 BpsPreviewController）
+    using FrameSink = BpsPreviewController::FrameSink;
+    bool startPreview(FrameSink sink, std::string& err);
+    void stopPreview();
+    bool isPreviewing() const { return m_preview.isPreviewing(); }
 
     /// 播放状态：0=Stop, 1=Pause, 2=Run；<0 查询失败
     int patternDisplayState() const;
@@ -50,4 +76,8 @@ private:
     bool             m_projectorInited = false;
     std::string      m_triggerSource;
     int              m_framesPerBatch = 9;
+    int              m_projectorCount = 0;
+
+    /// 预览状态与帧回调全部由控制器持有（S1 抽取，行为不变）
+    BpsPreviewController m_preview;
 };

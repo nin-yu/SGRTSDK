@@ -22,6 +22,17 @@ int BpsCallbackRegistry::addStatus(BpsStatusCallback cb, void* userData)
     return id;
 }
 
+int BpsCallbackRegistry::addFrame(BpsFrameCallback cb, void* userData)
+{
+    if (!cb) {
+        return -1;
+    }
+    std::lock_guard<std::mutex> lock(m_mutex);
+    const int id = m_nextId++;
+    m_frame.push_back(FrameEntry{id, cb, userData});
+    return id;
+}
+
 bool BpsCallbackRegistry::removeCloud(int subscriptionId)
 {
     std::lock_guard<std::mutex> lock(m_mutex);
@@ -46,11 +57,24 @@ bool BpsCallbackRegistry::removeStatus(int subscriptionId)
     return false;
 }
 
+bool BpsCallbackRegistry::removeFrame(int subscriptionId)
+{
+    std::lock_guard<std::mutex> lock(m_mutex);
+    for (auto it = m_frame.begin(); it != m_frame.end(); ++it) {
+        if (it->id == subscriptionId) {
+            m_frame.erase(it);
+            return true;
+        }
+    }
+    return false;
+}
+
 void BpsCallbackRegistry::clear()
 {
     std::lock_guard<std::mutex> lock(m_mutex);
     m_cloud.clear();
     m_status.clear();
+    m_frame.clear();
 }
 
 void BpsCallbackRegistry::emitCloud(BpsHandle h, const float* xyz, int count, double fps)
@@ -78,6 +102,20 @@ void BpsCallbackRegistry::emitStatus(BpsHandle h, int code, const char* msg)
     }
 }
 
+void BpsCallbackRegistry::emitFrame(BpsHandle h, const unsigned char* data,
+                                    int width, int height, int step,
+                                    int pixelFormat, double fps)
+{
+    std::vector<FrameEntry> snapshot;
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        snapshot = m_frame;
+    }
+    for (const auto& e : snapshot) {
+        e.cb(h, data, width, height, step, pixelFormat, fps, e.userData);
+    }
+}
+
 size_t BpsCallbackRegistry::cloudCount() const
 {
     std::lock_guard<std::mutex> lock(m_mutex);
@@ -88,4 +126,10 @@ size_t BpsCallbackRegistry::statusCount() const
 {
     std::lock_guard<std::mutex> lock(m_mutex);
     return m_status.size();
+}
+
+size_t BpsCallbackRegistry::frameCount() const
+{
+    std::lock_guard<std::mutex> lock(m_mutex);
+    return m_frame.size();
 }

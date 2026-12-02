@@ -37,6 +37,11 @@ scripts/env.local.bat
 *.log
 .vs/
 
+# runtime-generated logger config (SLLogger writes SDKLOG_default.properties
+# into the process CWD; the tracked testapp/ copy is NOT affected by this rule)
+SDKLOG_*.properties
+_pause_test.obj
+
 # C# build artifacts
 bin/
 obj/

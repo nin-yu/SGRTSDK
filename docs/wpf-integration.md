@@ -37,7 +37,7 @@ using SgrtSdk;
 
 try
 {
-    SgrtVersion.RequireAll();   // 两个原生 DLL 的 ABI 必须均为 1
+    SgrtVersion.RequireAll();   // sgrt abi 1 / bps abi 1 / reg abi 2（1.1.0）
 }
 catch (SgrtSdkException e)
 {
@@ -93,6 +93,16 @@ foreach (float[] frame in frames)
 
 BPS 回调与配准可以直接衔接：`BpsCloudEventArgs.Points` 与
 `LoadSourceCloudFromBuffer` 使用同一布局，无需转换。
+
+1.1.0 修正了配准枚举语义，接入时须注意：
+
+- `RegMode` 取值 `0..4`，新增 `DynamicFree = 4`：沿用 DynamicTrack 预设但按
+  `algorithm` 字段选算法；`DynamicTrack = 3` 仍固定使用 ICP。
+- `RegAlgorithm` 现为 `0=PointToPointIcp, 1=PointToPlaneIcp, 2=Gicp, 3=Ndt`；
+  旧名 `GeneralizedIcp` 保留为 `Gicp` 的 `[Obsolete]` 别名（1.0.0 里值 1 是错的）。
+- 托管层构造 `RegParamsC` 时会对 `algorithm` 做 `0..3` 合法性校验，拒绝静默映射。
+- `SgrtVersion.RequireAll()` 会校验 `reg_abi_version() == 2`，混用 1.0.0 原生 DLL
+  会在初始化时抛 `SgrtSdkException`。
 
 ## 6. 部署
 

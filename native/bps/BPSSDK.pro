@@ -66,7 +66,8 @@ SOURCES += \
     bps_camera_batch_source.cpp \
     bps_cloud_sink.cpp \
     bps_context.cpp \
-    bps_orchestrator.cpp
+    bps_orchestrator.cpp \
+    bps_preview.cpp
 
 HEADERS += \
     $$PWD/../../include/sgrt/bps/BPSSDK_exports.h \
@@ -76,7 +77,9 @@ HEADERS += \
     bps_camera_batch_source.h \
     bps_cloud_sink.h \
     bps_context.h \
-    bps_orchestrator.h
+    bps_orchestrator.h \
+    bps_preview.h \
+    bps_stats.h
 
 # ============================================================
 # 第三方库 —— OpenCV（cv::Mat 帧与 xyzMap；路径与 ReconDLL.pro 一致）

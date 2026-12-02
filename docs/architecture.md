@@ -62,11 +62,15 @@ include/sgrt/                      ← 交付包里的布局
   打包时由 `scripts/package_sdk.bat` 装配进交付包。本仓库 `include/` 在源码态缺这一层，是设计选择。
 - `native/` 下不保留任何公共头。
 - 结构体 layout 变化时递增各自模块的 ABI 宏：
-  - `BPS_ABI_VERSION` → `bps_abi_version()`
-  - `REG_ABI_VERSION` → `reg_abi_version()`
+  - `BPS_ABI_VERSION` → `bps_abi_version()`（1.1.0：1）
+  - `REG_ABI_VERSION` → `reg_abi_version()`（1.1.0：**2**，因配准算法枚举语义修正）
 - 托管层 `SgrtVersion.RequireAll()` 在初始化时同时校验两者，任一不匹配立即抛
-  `SgrtSdkException(module, actualAbi, ...)`。
-- `SGRTSDK_ABI_VERSION` 只标识公共头这一层的契约，不代表两个模块 ABI 已合并。
+  `SgrtSdkException(module, actualAbi, ...)`；`tests/consumer_qmake` 也做
+  `bps==1 && reg==2` 的运行时断言。
+- `SGRTSDK_ABI_VERSION`（sgrt 公共头层，1.1.0：1）只标识公共头这一层的契约，
+  不代表两个模块 ABI 已合并。三者互不相等是允许的：`sgrt 1 / bps 1 / reg 2`。
+- `manifest.json` 由 `scripts/make_manifest.ps1` 从两个 C 头解析 ABI 后生成，
+  `VERSION.txt` 同步写入 `managed 1.1.0 / bps abi 1 / reg abi 2`。
 
 ## 4. 线程模型
 
@@ -96,7 +100,24 @@ WPF 侧用 `SgrtSdk.Wpf.DispatcherExtensions.ForwardToUiThread` 把 BPS 事件�
 | `-5` | 管线启动/相机武装失败 | `bpsStartRecon` |
 | `-6` | 投影仪启动失败 | `bpsStartRecon` |
 
-状态回调 code：`1001/1002/1003` 状态，`2001/2002` 警告，`3001..3004` 错误。
+状态回调 code 分段（定义见 `bps_config.h`）：
+
+| 段 | code | 语义 |
+| --- | --- | --- |
+| 状态 | `1001/1002/1003/1004/1005/1006` | started / stopped / device info / paused / resumed / OneShot 完成 |
+| 警告 | `2001/2002` | 取帧停滞丢批 / 空点云（SDK 内按 1Hz 限流发射） |
+| 错误 | `3001/3002/3003/3004/3005` | 设备 / 重建 / 投影仪 / 相机中断 / 连续错误停机 |
+
+`BpsContext` 持有 `consecutiveErrors`（阈值 5）、`lastWarnTimeMs`（限流）、
+`reconAborted`。发射点集中在 `bps_c_api.cpp` 的 `noteError()`：
+`BpsCloudSink` 上报空云与成功帧、`BpsCameraBatchSource` 上报取帧停滞/采集中断、
+管线 `errorOccurred` 与投影仪启动失败也汇入此处。达阈值时只停投影仪与批次源、
+置 `running=false` 并发 3005，**不调用 `pipeline->stop()`**（可能在 worker 回调
+线程，重入死锁）；宿主收到 1006 / 3005 后统一调 `bpsStopRecon` 释放管线（D6）。
+
+D4：厂商 `PC_CloseProjector → PC_InitProjector` 失败，`bpsResumeRecon` 因此重启
+重建管线并重新 `loadCalibration`；标定路径/参数/mtime 不变，验收按「恢复首帧 ≤2s、
+点数 ±5%」判定。
 
 ### Registration
 
@@ -123,6 +144,8 @@ out/SGRTSdk/
   include/sgrt/      公共 C 头（伞头 SgrtSdk.h）
   lib/*.lib          2 个导入库
   lib/net8.0-windows SgrtSdk.dll + SgrtSdk.Wpf.dll（含 xml/pdb）
+  SGRTSdk.pri        外部 qmake 一行 include
+  manifest.json      sha256 / 版本 / ABI / 5 DLL 清单
   examples/          控制台与 WPF 示例源码
   docs/              架构、WPF 接入、验证
   licenses/          第三方许可证与声明
