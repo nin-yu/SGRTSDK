@@ -1,0 +1,30 @@
+BPSSDK version 1.2.0
+BPSSDK testapp (console, no GUI)
+Usage:
+  BpsSdkTestApp.exe                                    enumerate cameras only
+  BpsSdkTestApp.exe <camSN> <projSN> <calibXml> [projTag] [trigger] [exposeUs] [frames]
+       [--with-event-loop] [--stress N] [--online SEC]
+
+  defaults: projTag=4 (GC+4PS)  trigger=0 (internal)  exposeUs=100000  frames=9
+  --with-event-loop : legacy flag; processEvents() is always active in poll loops
+  --stress N        : only open/close devices N times (no recon), then exit
+  --online SEC      : continuous recon (BPS_MODE_ONLINE) for SEC seconds, then stop
+  --preview [SEC]   : bpsStartPreview for SEC seconds (default 5), require fps>0
+  --pause           : ONLINE 3s -> bpsPauseRecon 5s -> bpsResumeRecon -> 3s report
+  --oneshot         : BPS_MODE_ONESHOT -> wait 1006 -> verify -> bpsStopRecon -> preview
+  --stats           : periodically print bpsGetStats fps/pointCount/batches + projector state
+  --matrix          : run deterministic mock matrix; stdout is a JSON array
+  --format FORMAT  : matrix/health output: json (default for matrix) or csv
+  --matrix-no-qt    : same matrix without constructing QCoreApplication
+  --mock            : use MOCK-NORMAL/MOCK-PROJECTOR when positional args are omitted
+  --health          : cached device/calibration/event loop, preview, OneShot, final state
+  --qt-only         : create QCoreApplication then exit (diagnostic)
+  --leak-app        : leak QCoreApplication so DLL statics die first (diagnostic)
+
+  --preview/--pause/--oneshot/--stats may be combined; each runs with a
+  fresh session. Without hardware args they are skipped (no device needed).
+[step] calling bpsEnumerateCameras...
+[step] bpsEnumerateCameras returned
+bpsEnumerateCameras: found=1 written=1
+  [0] vendor=1 SN=DJ56140AAK00003 model=CDM-A2001-PGM50-NIR ifType=1 ip=169.254.193.1
+EXIT=-1073740791

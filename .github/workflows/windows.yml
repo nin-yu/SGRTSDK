@@ -1,0 +1,78 @@
+name: windows-sdk-gates
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  mock-and-consumers:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: 6.7.3
+          host: windows
+          target: msvc2022_64
+          arch: win64_msvc2022_64
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build and verify mock
+        env:
+          SGRT_QT_BIN: ${{ env.QT_ROOT_DIR }}\bin
+        run: |
+          scripts\build_mock.bat
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $env:SGRT_QT_BIN = "${{ env.QT_ROOT_DIR }}\bin"
+          scripts\verify_mock.bat
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Build managed SDK and examples
+        run: |
+          dotnet build csharp\SgrtSdk.sln -c Release --nologo
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet build examples\csharp\SgrtSdk.Smoke\SgrtSdk.Smoke.csproj -c Release --nologo
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet build examples\wpf\SgrtSdk.WpfDemo\SgrtSdk.WpfDemo.csproj -c Release --nologo
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Build C++ example against mock
+        shell: cmd
+        env:
+          SGRT_QT_BIN: ${{ env.QT_ROOT_DIR }}\bin
+        run: |
+          scripts\verify_cpp_mock.bat
+          if errorlevel 1 exit /b 1
+      - name: Verify cloud and log exporters
+        shell: cmd
+        run: |
+          scripts\verify_export.bat
+          if errorlevel 1 exit /b 1
+      - name: WPF mock UI smoke
+        shell: powershell
+        run: |
+          scripts\verify_wpf_smoke.ps1 -Exe examples\wpf\SgrtSdk.WpfDemo\bin\Release\net8.0-windows\SgrtSdk.WpfDemo.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+  real-hardware:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: [self-hosted, windows, sgrt-hardware]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify configured hardware package
+        shell: cmd
+        env:
+          SGRT_WPF_SMOKE: '1'
+        run: |
+          if "%SGRT_BPS_ARGS%"=="" (
+            echo SGRT_BPS_ARGS must contain camera SN, projector SN and calibration XML.
+            exit /b 2
+          )
+          scripts\verify_all.bat
+          if errorlevel 1 exit /b 1

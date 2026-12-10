@@ -1,5 +1,6 @@
 #pragma once
 
+#include "bps_config.h"
 #include "reconstruction/io/batch_source.h"   // ReconDLL: IImageBatchSource
 
 #include "CameraControlAPI.h"                 // CameraControlDLL: CCS_*
@@ -36,7 +37,9 @@ public:
                          /// 递增连续错误计数并判定 3005。设计性丢批（暂停半批、
                          /// 恢复首批、外差首帧瞬态）不经过此通道。
                          std::function<void(int code, const char* msg)> issueReporter = nullptr,
-                         QObject* parent = nullptr);
+                         QObject* parent = nullptr,
+                         int triggerActivation = BPS_TRIG_ACTIVATION_FALLING,
+                         int captureMode = BPS_CAPTURE_MODE_HARDWARE);
     ~BpsCameraBatchSource() override;
 
     bool start() override;
@@ -70,6 +73,8 @@ private:
 
     /// 丢弃首批（外差法启动瞬态）
     bool m_skipFirstBatch = false;
+    int m_triggerActivation = BPS_TRIG_ACTIVATION_FALLING;
+    int m_captureMode = BPS_CAPTURE_MODE_HARDWARE;
     bool m_skippedFirst = false;
 
     /// 暂停→恢复后的首批同样不可靠（投影仪重启瞬态）

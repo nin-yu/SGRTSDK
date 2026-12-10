@@ -19,6 +19,7 @@ namespace SgrtSdk.Bps
         private readonly BpsCloudCallback _cloudCallback;
         private readonly BpsStatusCallback _statusCallback;
         private readonly BpsFrameCallback _frameCallback;
+        private static readonly BpsLogCallback s_logCallback = OnLog;
         private int _cloudSubscription;
         private int _statusSubscription;
         private int _frameSubscription;
@@ -52,11 +53,38 @@ namespace SgrtSdk.Bps
             return infos;
         }
 
+        /// <summary>独立枚举投影仪；存在活动会话时抛 BPS_ERR_BUSY。</summary>
+        public static BpsProjectorInfo[] EnumerateProjectors()
+        {
+            int total = BpsNative.bpsEnumerateProjectors(null, 0, out int count);
+            if (total < 0)
+            {
+                throw new SgrtSdkException(
+                    "BPS", total, BpsNative.Utf8(BpsNative.bpsGetLastError(0)));
+            }
+            if (count <= 0)
+            {
+                return Array.Empty<BpsProjectorInfo>();
+            }
+
+            var infos = new BpsProjectorInfo[count];
+            int rc = BpsNative.bpsEnumerateProjectors(infos, infos.Length, out int written);
+            if (rc < 0)
+            {
+                throw new SgrtSdkException(
+                    "BPS", rc, BpsNative.Utf8(BpsNative.bpsGetLastError(0)));
+            }
+            if (written < infos.Length)
+            {
+                Array.Resize(ref infos, Math.Max(written, 0));
+            }
+            return infos;
+        }
+
         /// <summary>打开设备并初始化投影仪。失败时抛 <see cref="SgrtSdkException"/>。</summary>
         public BpsSession(BpsDeviceConfig config) : base(true)
         {
-            // 初始化统一校验两个原生 DLL 的 ABI；SgrtVersion.RequireAll 已封装，不重复比对抛错
-            SgrtVersion.RequireAll();
+            SgrtVersion.RequireBps();
 
             _cloudCallback = OnCloud;
             _statusCallback = OnStatus;
@@ -88,6 +116,22 @@ namespace SgrtSdk.Bps
             _statusSubscription = statusSub;
             _frameSubscription = frameSub;
             _eventsHooked = true;
+        }
+
+        /// <summary>全局结构化日志；日志回调不是 UI 线程。</summary>
+        public static event EventHandler<BpsLogEventArgs>? LogReceived;
+
+        /// <summary>启用原生结构化日志回调。</summary>
+        public static void EnableLogging()
+        {
+            int rc = BpsNative.bpsSetLogCallback(s_logCallback, IntPtr.Zero);
+            if (rc < 0) throw new SgrtSdkException("BPS", rc, "bpsSetLogCallback");
+        }
+
+        /// <summary>禁用原生结构化日志回调。</summary>
+        public static void DisableLogging()
+        {
+            BpsNative.bpsSetLogCallback(null!, IntPtr.Zero);
         }
 
         /// <summary>点云回调。事件参数中的点云已拷贝，可安全跨线程保留。</summary>
@@ -255,8 +299,149 @@ namespace SgrtSdk.Bps
             return new BpsStats(fps, pointCount, batches, droppedBatches);
         }
 
+        /// <summary>读取包含投影仪状态、序号与耗时的完整统计快照。</summary>
+        public BpsStatsSnapshot GetStatsV2()
+        {
+            var stats = new BpsStatsSnapshot { structSize = (uint)Marshal.SizeOf<BpsStatsSnapshot>() };
+            Check(BpsNative.bpsGetStatsV2(RawHandle, ref stats), "bpsGetStatsV2");
+            return stats;
+        }
+
         /// <summary>最近一次错误描述。</summary>
         public string GetLastError() => BpsNative.Utf8(BpsNative.bpsGetLastError(RawHandle));
+
+        /// <summary>读取结构化错误；无错误时 code 为 0。</summary>
+        public BpsErrorInfo GetLastErrorInfo()
+        {
+            Check(BpsNative.bpsGetLastErrorInfo(RawHandle, out BpsErrorInfo info), "bpsGetLastErrorInfo");
+            return info;
+        }
+
+        public BpsDeviceSnapshot GetDeviceInfo()
+        {
+            Check(BpsNative.bpsGetDeviceInfo(RawHandle, out BpsDeviceSnapshot info), "bpsGetDeviceInfo");
+            return info;
+        }
+
+        public BpsHealthStatus GetHealthStatus()
+        {
+            Check(BpsNative.bpsGetHealthStatus(RawHandle, out BpsHealthStatus status), "bpsGetHealthStatus");
+            return status;
+        }
+
+        /// <summary>检查当前线程是否存在可处理 CameraControl queued 回调的事件循环。</summary>
+        public static bool CheckEventLoop() => BpsNative.bpsCheckEventLoop() > 0;
+
+        public static void InitializeEventLoop()
+        {
+            int rc = BpsNative.bpsInitializeEventLoop();
+            if (rc != 0) throw new SgrtSdkException("BPS", rc, "bpsInitializeEventLoop failed");
+        }
+
+        public static void PumpEventLoop()
+        {
+            int rc = BpsNative.bpsPumpEventLoop();
+            if (rc != 0) throw new SgrtSdkException("BPS", rc, "bpsPumpEventLoop failed");
+        }
+
+        public BpsCameraParams GetCameraParamsV2()
+        {
+            var parameters = new BpsCameraParams
+            {
+                structSize = (uint)Marshal.SizeOf<BpsCameraParams>()
+            };
+            Check(BpsNative.bpsGetCameraParamsV2(RawHandle, ref parameters), "bpsGetCameraParamsV2");
+            return parameters;
+        }
+
+        public BpsCameraParams SetCameraParamsV2(BpsCameraParams parameters)
+        {
+            parameters.structSize = (uint)Marshal.SizeOf<BpsCameraParams>();
+            Check(BpsNative.bpsSetCameraParamsV2(RawHandle, ref parameters), "bpsSetCameraParamsV2");
+            return parameters;
+        }
+
+        public BpsProjectorParams GetProjectorParamsV2()
+        {
+            var parameters = new BpsProjectorParams
+            {
+                structSize = (uint)Marshal.SizeOf<BpsProjectorParams>(),
+                ledCurrent = new int[3]
+            };
+            Check(BpsNative.bpsGetProjectorParamsV2(RawHandle, ref parameters), "bpsGetProjectorParamsV2");
+            return parameters;
+        }
+
+        public BpsProjectorParams SetProjectorParamsV2(BpsProjectorParams parameters)
+        {
+            parameters.ledCurrent ??= new int[3];
+            parameters.structSize = (uint)Marshal.SizeOf<BpsProjectorParams>();
+            Check(BpsNative.bpsSetProjectorParamsV2(RawHandle, ref parameters), "bpsSetProjectorParamsV2");
+            return parameters;
+        }
+
+        public BpsProjectorState GetProjectorStateV2()
+        {
+            int state = BpsNative.bpsGetProjectorStateV2(RawHandle);
+            if (state < BpsErrors.Unsupported)
+            {
+                throw new SgrtSdkException("BPS", state, GetLastError());
+            }
+            return (BpsProjectorState)state;
+        }
+
+        /// <summary>同步执行一次重建；返回的点云已拷贝，失败抛出异常。</summary>
+        public BpsCloudEventArgs CaptureOneShot(int mode, int timeoutMs, int capacity = 1_000_000)
+            => Capture(BpsNative.bpsCaptureOneShot, mode, timeoutMs, capacity);
+
+        public BpsCloudEventArgs WaitCloud(int timeoutMs, int capacity = 1_000_000)
+            => Capture((ulong h, int _, int t, ref BpsCloudBuffer c) => BpsNative.bpsWaitCloud(h, t, ref c), 0, timeoutMs, capacity);
+
+        public BpsCloudEventArgs GetCloud(int capacity = 1_000_000)
+            => Capture((ulong h, int _, int _, ref BpsCloudBuffer c) => BpsNative.bpsGetCloud(h, ref c), 0, 0, capacity);
+
+        public void CancelPending() => Check(BpsNative.bpsCancelPending(RawHandle), "bpsCancelPending");
+
+        private delegate int CloudOperation(ulong handle, int mode, int timeoutMs, ref BpsCloudBuffer cloud);
+
+        private BpsCloudEventArgs Capture(CloudOperation operation, int mode, int timeoutMs, int capacity)
+        {
+            if (capacity <= 0) throw new ArgumentOutOfRangeException(nameof(capacity));
+            long floats = (long)capacity * 3;
+            if (floats > int.MaxValue) throw new ArgumentOutOfRangeException(nameof(capacity));
+            IntPtr memory = Marshal.AllocHGlobal(checked((int)floats * sizeof(float)));
+            try
+            {
+                var cloud = new BpsCloudBuffer
+                {
+                    structSize = (uint)Marshal.SizeOf<BpsCloudBuffer>(),
+                    xyz = memory,
+                    capacity = capacity
+                };
+                Check(operation(RawHandle, mode, timeoutMs, ref cloud), "cloud acquisition");
+                if (cloud.count <= 0 || cloud.xyz == IntPtr.Zero)
+                {
+                    throw new SgrtSdkException("BPS", BpsErrors.Recon, "cloud acquisition returned no points");
+                }
+                if (cloud.count > cloud.capacity) throw new SgrtSdkException("BPS", BpsErrors.Internal, "invalid cloud count");
+                var points = new float[cloud.count * 3];
+                Marshal.Copy(cloud.xyz, points, 0, points.Length);
+                return new BpsCloudEventArgs(points, cloud.fps, cloud.sequence);
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(memory);
+            }
+        }
+
+        private static void OnLog(int level, IntPtr module, long timestampMs, ulong handle,
+                                  ulong requestId, ulong generation, IntPtr operation,
+                                  long elapsedMs, int result, IntPtr message, IntPtr userData)
+        {
+            LogReceived?.Invoke(null, new BpsLogEventArgs(
+                level, BpsNative.Utf8(module), timestampMs, handle, requestId, generation,
+                BpsNative.Utf8(operation), elapsedMs, result, BpsNative.Utf8(message)));
+        }
 
         private void Start(BpsReconMode mode)
         {

@@ -1,0 +1,25 @@
+BPSSDK version 1.2.0
+config: camSN=DJ56140AAK00003 projSN=LCR2@monobps projTag=4 trigger=0 expose=100000us frames=9
+calib : D:\qt\code\aBPS\Mono-BPS\release\SLCalibParams.xml
+stress[0] ok callbacks=1/2/3
+stress[1] ok callbacks=1/2/3
+stress[2] ok callbacks=1/2/3
+stress[3] ok callbacks=1/2/3
+stress[4] ok callbacks=1/2/3
+stress[5] ok callbacks=1/2/3
+stress[6] ok callbacks=1/2/3
+stress[7] ok callbacks=1/2/3
+stress[8] ok callbacks=1/2/3
+stress[9] ok callbacks=1/2/3
+stress[10] ok callbacks=1/2/3
+stress[11] ok callbacks=1/2/3
+stress[12] ok callbacks=1/2/3
+stress[13] ok callbacks=1/2/3
+stress[14] ok callbacks=1/2/3
+stress[15] ok callbacks=1/2/3
+stress[16] ok callbacks=1/2/3
+stress[17] ok callbacks=1/2/3
+stress[18] ok callbacks=1/2/3
+stress[19] ok callbacks=1/2/3
+stress done: 20 iterations, 0 failures, 0 callback failures, 0 destroyed-handle failures
+EXIT=-1073740791

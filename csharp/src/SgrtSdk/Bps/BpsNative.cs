@@ -16,6 +16,12 @@ namespace SgrtSdk.Bps
         ulong h, IntPtr data, int width, int height, int step,
         int pixelFormat, double fps, IntPtr userData);
 
+    [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+    internal delegate void BpsLogCallback(
+        int level, IntPtr module, long timestampMs, ulong h, ulong requestId,
+        ulong generation, IntPtr operation, long elapsedMs, int result,
+        IntPtr message, IntPtr userData);
+
     /// <summary>投影仪设备信息（bpsGetProjectorSerial 输出；字段顺序与 bps_config.h 一致）。</summary>
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Ansi)]
     public struct BpsProjectorInfo
@@ -24,6 +30,14 @@ namespace SgrtSdk.Bps
         public string serialNumber;
 
         public int connected;
+
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 64)]
+        public string modelName;
+
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 64)]
+        public string firmwareVersion;
+
+        public uint capabilities;
 
         /// <summary>是否已连接。</summary>
         public bool IsConnected => connected != 0;
@@ -46,6 +60,10 @@ namespace SgrtSdk.Bps
         [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
         internal static extern int bpsEnumerateCameras(
             [Out] BpsDeviceInfo[]? outInfos, int capacity, out int outCount);
+
+        [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int bpsEnumerateProjectors(
+            [Out] BpsProjectorInfo[]? outInfos, int capacity, out int outCount);
 
         [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
         internal static extern ulong bpsCreate(ref BpsDeviceConfig cfg);
@@ -157,6 +175,58 @@ namespace SgrtSdk.Bps
         internal static extern int bpsGetStats(
             ulong h, out double fps, out int pointCount,
             out long batches, out long droppedBatches);
+
+        [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int bpsGetStatsV2(ulong h, ref BpsStatsSnapshot stats);
+
+        [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int bpsGetLastErrorInfo(ulong h, out BpsErrorInfo info);
+
+        [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int bpsSetLogCallback(BpsLogCallback cb, IntPtr userData);
+
+        [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int bpsGetDeviceInfo(ulong h, out BpsDeviceSnapshot snapshot);
+
+        [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int bpsCheckEventLoop();
+
+        [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int bpsInitializeEventLoop();
+
+        [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int bpsPumpEventLoop();
+
+        [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int bpsGetHealthStatus(ulong h, out BpsHealthStatus status);
+
+        [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int bpsSetCameraParamsV2(ulong h, ref BpsCameraParams parameters);
+
+        [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int bpsGetCameraParamsV2(ulong h, ref BpsCameraParams parameters);
+
+        [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int bpsSetProjectorParamsV2(ulong h, ref BpsProjectorParams parameters);
+
+        [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int bpsGetProjectorParamsV2(ulong h, ref BpsProjectorParams parameters);
+
+        [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int bpsGetProjectorStateV2(ulong h);
+
+        [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int bpsCaptureOneShot(
+            ulong h, int mode, int timeoutMs, ref BpsCloudBuffer cloud);
+
+        [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int bpsWaitCloud(ulong h, int timeoutMs, ref BpsCloudBuffer cloud);
+
+        [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int bpsGetCloud(ulong h, ref BpsCloudBuffer cloud);
+
+        [DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+        internal static extern int bpsCancelPending(ulong h);
 
         internal static string Utf8(IntPtr p)
         {

@@ -1,0 +1,47 @@
+BPSSDK version 1.2.0
+config: camSN=DJ56140AAK00003 projSN=LCR2@monobps projTag=4 trigger=0 expose=100000us frames=9
+calib : D:\qt\code\aBPS\Mono-BPS\release\SLCalibParams.xml
+bpsCreate ok, handle=1
+resolved trigger source: 3, activation: 2
+camera: DJ56140AAK00003 CDM-A2001-PGM50-NIR 1920x1200 ip=169.254.193.1 projector=LCR2@monobps fw=app=3.1.0 api=3.1.0 swcfg=69.0.0 seqcfg=69.0.1
+camera params: exposure=25000us gain=1.00 triggerSource=3 activation=2 captureMode=2
+projector params: pattern=4 exposure=100000us framePeriod=100000us trigger=0/1 led=200/200/200
+cloud subscription id = 2
+set parameter[TriggerSource] value = Line1 success
+set parameter[TriggerActivation] value = FallingEdge success
+set parameter[TriggerSelector] value = FrameStart success
+set parameter[TriggerMode] value = On success
+GigE network tolerance configured (answerTimeout=1000ms, interPacketTimeout=50ms, resendMaxPkt=512, maxLostPkt=100)
+Hardware trigger capture started (polling mode, buffer=30)
+[Projector] Trigger:      TRIG_OUT_1
+[Projector] Inverted:     FALSE (Active High)
+[Projector] Rising Edge:  0xFF (255)
+[Projector]  -> Delay:   27.336 microseconds
+[Projector] Falling Edge: 0xBB (187)
+[Projector] Trigger:      TRIG_OUT_1
+[Projector] Inverted:     FALSE (Active High)
+[Projector] Rising Edge:  0xFF (255)
+[Projector]  -> Delay:   27.336 microseconds
+[Projector] Falling Edge: 0xBB (187)
+get frame failed! ErrorCode[-119]
+[status] code=2001 msg=frame acquisition stalled; batch incomplete
+[status] code=1001 msg=oneshot recon started
+bpsStartRecon(OneShot) ok; waiting for point cloud...
+[cloud#1] handle=1 count=154454 fps=0.00 t=5829122ms bbox X[-187.8,432.8] Y[-538.9,573.2] Z[-134.6,448.7]
+[status] code=1006 msg=oneshot done; call bpsStopRecon to release pipeline
+[status] code=1002 msg=recon stopped
+
+===== summary =====
+mode              : OneShot
+run duration      : 877 ms
+cloud callbacks   : 1
+status callbacks  : 4
+last point count  : 154454
+point count range : [154454, 154454]
+last fps (SDK)    : 0.00
+start->first cloud: 2025 ms
+bbox cost in cb   : 0.0 ms (last callback)
+self stopped      : no
+event loop        : processEvents in loop
+===================
+EXIT=-1073740791

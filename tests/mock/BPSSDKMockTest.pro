@@ -1,0 +1,12 @@
+QT += core
+QT -= gui widgets opengl openglwidgets sql network printsupport
+TEMPLATE = app
+CONFIG += console c++17
+CONFIG -= app_bundle
+TARGET = BpsSdkTestAppMock
+DESTDIR = $$PWD/../../build/mock
+OBJECTS_DIR = $$OUT_PWD/obj
+MOC_DIR = $$OUT_PWD/moc
+INCLUDEPATH += $$PWD/../../include/sgrt/bps
+LIBS += -L$$DESTDIR -lBPSSDK
+SOURCES += $$PWD/../../native/bps/testapp/main.cpp

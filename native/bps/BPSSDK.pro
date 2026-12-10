@@ -77,6 +77,8 @@ HEADERS += \
     bps_camera_batch_source.h \
     bps_cloud_sink.h \
     bps_context.h \
+    bps_contract.h \
+    bps_error_store.h \
     bps_orchestrator.h \
     bps_preview.h \
     bps_stats.h

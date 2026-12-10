@@ -2,6 +2,7 @@
 
 #include "CameraControlAPI.h"   // CC_SessionHandle / CC_INVALID_SESSION
 
+#include <cstdint>
 #include <functional>
 #include <string>
 
@@ -41,5 +42,5 @@ private:
 
     CC_SessionHandle m_camera = CC_INVALID_SESSION;
     bool             m_previewing = false;
-    FrameSink        m_frameSink;
+    std::uint64_t    m_callbackId = 0;
 };

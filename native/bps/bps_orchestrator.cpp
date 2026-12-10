@@ -6,6 +6,30 @@
 
 #include <cstring>
 
+namespace {
+int triggerSourceEnum(const std::string& source)
+{
+    if (source == "Software") return BPS_TRIG_SOURCE_SOFTWARE;
+    if (source == "Line0") return BPS_TRIG_SOURCE_LINE0;
+    if (source == "Line1") return BPS_TRIG_SOURCE_LINE1;
+    if (source == "Line2") return BPS_TRIG_SOURCE_LINE2;
+    if (source == "Line3") return BPS_TRIG_SOURCE_LINE3;
+    return BPS_TRIG_SOURCE_UNKNOWN;
+}
+
+const char* triggerSourceName(int source)
+{
+    switch (source) {
+    case BPS_TRIG_SOURCE_SOFTWARE: return "Software";
+    case BPS_TRIG_SOURCE_LINE0: return "Line0";
+    case BPS_TRIG_SOURCE_LINE1: return "Line1";
+    case BPS_TRIG_SOURCE_LINE2: return "Line2";
+    case BPS_TRIG_SOURCE_LINE3: return "Line3";
+    default: return "";
+    }
+}
+}
+
 BpsOrchestrator::~BpsOrchestrator()
 {
     closeDevices();
@@ -42,6 +66,16 @@ bool BpsOrchestrator::openDevices(const BpsDeviceConfig& cfg, std::string& err)
         return false;
     }
     qDebug() << "[BPSSDK] camera opened, trigger resolution pending, SN:" << cfg.cameraSerialNumber;
+    CC_DeviceInfo openedInfo{};
+    if (CCS_GetDeviceInfo(m_camera, &openedInfo) == 1) {
+        m_cameraInfo.vendor = openedInfo.vendor;
+        m_cameraInfo.interfaceType = openedInfo.interfaceType;
+        m_cameraInfo.connected = 1;
+        std::strncpy(m_cameraInfo.vendorName, openedInfo.vendorName, sizeof(m_cameraInfo.vendorName)-1);
+        std::strncpy(m_cameraInfo.serialNumber, openedInfo.serialNumber, sizeof(m_cameraInfo.serialNumber)-1);
+        std::strncpy(m_cameraInfo.modelName, openedInfo.modelName, sizeof(m_cameraInfo.modelName)-1);
+        std::strncpy(m_cameraInfo.ipAddress, openedInfo.ipAddress, sizeof(m_cameraInfo.ipAddress)-1);
+    }
 
     // ── 2) 相机参数（<=0 表示不设置，保留相机当前值）──
     if (cfg.cameraExposureUs > 0.0f) {
@@ -58,6 +92,13 @@ bool BpsOrchestrator::openDevices(const BpsDeviceConfig& cfg, std::string& err)
     // ── 3) 触发源：配置优先，否则由 Capability 反推（SW→Line0 / CDM→Line1）──
     if (cfg.hwTriggerSource[0] != '\0') {
         m_triggerSource = cfg.hwTriggerSource;
+    } else if (cfg.validFields & BPS_CONFIG_CAMERA_TRIGGER_SOURCE) {
+        m_triggerSource = triggerSourceName(cfg.cameraTriggerSource);
+        if (m_triggerSource.empty()) {
+            err = "invalid camera trigger source";
+            rollback();
+            return false;
+        }
     } else {
         char buf[32] = {0};
         if (CCS_DefaultHardwareTriggerSource(m_camera, buf, sizeof(buf)) > 0) {
@@ -70,6 +111,14 @@ bool BpsOrchestrator::openDevices(const BpsDeviceConfig& cfg, std::string& err)
         }
     }
     qDebug() << "[BPSSDK] hardware trigger source:" << m_triggerSource.c_str();
+    m_cameraTriggerSource = triggerSourceEnum(m_triggerSource);
+    m_cameraTriggerActivation = (cfg.validFields & BPS_CONFIG_CAMERA_TRIG_ACTIVATION)
+        ? cfg.cameraTriggerActivation : BPS_TRIG_ACTIVATION_FALLING;
+    // 未声明采集模式时按触发源推导；零值（连续模式）会被 BpsCameraBatchSource 拒绝。
+    m_cameraCaptureMode = (cfg.validFields & BPS_CONFIG_CAMERA_CAPTURE_MODE)
+        ? cfg.cameraCaptureMode
+        : (m_cameraTriggerSource == BPS_TRIG_SOURCE_SOFTWARE
+               ? BPS_CAPTURE_MODE_SOFTWARE : BPS_CAPTURE_MODE_HARDWARE);
 
     // ── 4) 投影仪：USB init → detect → init ──
     if (PC_USB_Init() == 0) {
@@ -108,6 +157,31 @@ bool BpsOrchestrator::openDevices(const BpsDeviceConfig& cfg, std::string& err)
         return false;
     }
     m_projectorInited = true;
+    m_projectorPattern = cfg.projectorPatternIndex;
+    m_projectorExposure = cfg.exposureUs;
+    m_projectorFramePeriod = cfg.exposureUs;
+    // 播放实际下发的是旧字段 projectorTrigger；把 validFields 声明的触发源/极性
+    // 归一到同一处，避免「快照报外触发、实际按内触发播放」。
+    setProjectorRuntime(m_projectorPattern, m_projectorExposure, m_projectorFramePeriod,
+                        (cfg.validFields & BPS_CONFIG_PROJECTOR_TRIGGER_SOURCE)
+                            ? cfg.projectorTriggerSource
+                            : (cfg.projectorTrigger == 0 ? BPS_PROJECTOR_TRIGGER_INTERNAL
+                                                         : BPS_PROJECTOR_TRIGGER_EXTERNAL),
+                        (cfg.validFields & BPS_CONFIG_PROJECTOR_TRIG_ACTIVATION)
+                            ? cfg.projectorTriggerActivation
+                            : (cfg.projectorTrigger == 2 ? BPS_TRIG_ACTIVATION_FALLING
+                                                         : BPS_TRIG_ACTIVATION_RISING));
+    if (m_cfg.ledCurrent > 0) {
+        m_cfg.ledCurrentR = m_cfg.ledCurrent;
+        m_cfg.ledCurrentG = m_cfg.ledCurrent;
+        m_cfg.ledCurrentB = m_cfg.ledCurrent;
+    }
+    if (cfg.validFields & BPS_CONFIG_LED_BRIGHTNESS) {
+        if (!setProjectorBrightness(cfg.ledBrightnessPercent, err)) {
+            rollback();
+            return false;
+        }
+    }
 
     // 预览控制器需要相机句柄；放在 openDevices 成功后，避免 closeDevices 后悬空
     m_preview.setCamera(m_camera);
@@ -212,33 +286,132 @@ bool BpsOrchestrator::getResolution(int* width, int* height) const
     return CCS_GetResolution(m_camera, width, height) == 1;
 }
 
+bool BpsOrchestrator::setCameraTrigger(int source, int activation, int captureMode,
+                                       std::string& err)
+{
+    if (m_camera == CC_INVALID_SESSION) {
+        err = "camera not open";
+        return false;
+    }
+    const char* sourceName = triggerSourceName(source);
+    if (!sourceName[0]) {
+        err = "invalid trigger source";
+        return false;
+    }
+    if (activation != BPS_TRIG_ACTIVATION_RISING && activation != BPS_TRIG_ACTIVATION_FALLING) {
+        err = "camera trigger both-edge activation is not supported";
+        return false;
+    }
+    if (captureMode != BPS_CAPTURE_MODE_CONTINUOUS
+        && captureMode != BPS_CAPTURE_MODE_SOFTWARE
+        && captureMode != BPS_CAPTURE_MODE_HARDWARE) {
+        err = "invalid capture mode";
+        return false;
+    }
+    if (CCS_SetTriggerSource(m_camera, sourceName) != 1
+        || CCS_SetTriggerActivation(m_camera, activation == BPS_TRIG_ACTIVATION_RISING) != 1) {
+        err = "CCS trigger configuration failed";
+        return false;
+    }
+    m_triggerSource = sourceName;
+    m_cameraTriggerSource = source;
+    m_cameraTriggerActivation = activation;
+    m_cameraCaptureMode = captureMode;
+    return true;
+}
+
+bool BpsOrchestrator::setProjectorLed(int r, int g, int b, std::string& err)
+{
+    if (!m_projectorInited) {
+        err = "projector not initialized";
+        return false;
+    }
+    if (r < 0 || r > 255 || g < 0 || g > 255 || b < 0 || b > 255) {
+        err = "LED current must be in 0..255";
+        return false;
+    }
+    if (!PC_SetLedCurrents(m_cfg.projectorSerialNumber,
+                           static_cast<unsigned char>(r),
+                           static_cast<unsigned char>(g),
+                           static_cast<unsigned char>(b))) {
+        err = "PC_SetLedCurrents failed";
+        return false;
+    }
+    m_cfg.ledCurrentR = r;
+    m_cfg.ledCurrentG = g;
+    m_cfg.ledCurrentB = b;
+    return true;
+}
+
+bool BpsOrchestrator::setProjectorBrightness(int percent, std::string& err)
+{
+    if (!m_projectorInited) {
+        err = "projector not initialized";
+        return false;
+    }
+    if (percent < 0 || percent > 100) {
+        err = "LED brightness must be in 0..100";
+        return false;
+    }
+    if (!PC_SetLedBrightness(m_cfg.projectorSerialNumber, percent)) {
+        err = "PC_SetLedBrightness failed";
+        return false;
+    }
+    m_cfg.ledBrightnessPercent = percent;
+    return true;
+}
+
+bool BpsOrchestrator::getProjectorLed(int* r, int* g, int* b) const
+{
+    if (!m_projectorInited) return false;
+    unsigned char vr = 0, vg = 0, vb = 0;
+    if (!PC_GetLedCurrents(m_cfg.projectorSerialNumber, &vr, &vg, &vb)) return false;
+    if (r) *r = vr;
+    if (g) *g = vg;
+    if (b) *b = vb;
+    return true;
+}
+
+void BpsOrchestrator::setProjectorRuntime(int pattern, int exposure, int framePeriod,
+                                          int triggerSource, int triggerActivation)
+{
+    m_projectorPattern = pattern;
+    m_projectorExposure = exposure;
+    m_projectorFramePeriod = framePeriod;
+    m_projectorTriggerSource = triggerSource;
+    m_projectorTriggerActivation = triggerActivation;
+    m_cfg.projectorPatternIndex = pattern;
+    m_cfg.exposureUs = exposure;
+    m_cfg.projectorTrigger = triggerSource == BPS_PROJECTOR_TRIGGER_EXTERNAL
+        ? (triggerActivation == BPS_TRIG_ACTIVATION_FALLING ? 2 : 1) : 0;
+}
+
 bool BpsOrchestrator::setProjectorParams(int ledCurrent, int projTag,
                                          int exposureUs, int trigger)
 {
-    bool ledOk = true;
+    if (ledCurrent < 0 || ledCurrent > 255 || projTag < 0 || exposureUs < 0
+        || trigger < 0 || trigger > 2) {
+        return false;
+    }
     if (ledCurrent > 0) {
-        m_cfg.ledCurrent = ledCurrent;
+        std::string err;
+        if (!setProjectorLed(ledCurrent, ledCurrent, ledCurrent, err)) return false;
     }
-    if (projTag > 0) {
-        m_cfg.projectorPatternIndex = projTag;
-    }
+    if (projTag > 0) m_projectorPattern = projTag;
     if (exposureUs > 0) {
-        m_cfg.exposureUs = exposureUs;
+        m_projectorExposure = exposureUs;
+        m_projectorFramePeriod = exposureUs;
     }
     if (trigger >= 0) {
-        m_cfg.projectorTrigger = trigger;
+        m_projectorTriggerSource = trigger == 0 ? BPS_PROJECTOR_TRIGGER_INTERNAL
+                                                : BPS_PROJECTOR_TRIGGER_EXTERNAL;
+        m_projectorTriggerActivation = trigger == 2 ? BPS_TRIG_ACTIVATION_FALLING
+                                                     : BPS_TRIG_ACTIVATION_RISING;
     }
-
-    // 运行中只有 LED 可以立即下发（不打断当前播放）；图案/曝光/触发下次 start 生效
-    if (m_projectorInited && ledCurrent > 0) {
-        const unsigned char led =
-            static_cast<unsigned char>(ledCurrent > 255 ? 255 : ledCurrent);
-        if (!PC_SetLedCurrents(m_cfg.projectorSerialNumber, led, led, led)) {
-            qWarning() << "[BPSSDK] PC_SetLedCurrents failed:" << ledCurrent;
-            ledOk = false;
-        }
-    }
-    return ledOk;
+    m_cfg.projectorPatternIndex = m_projectorPattern;
+    m_cfg.exposureUs = m_projectorExposure;
+    m_cfg.projectorTrigger = trigger;
+    return true;
 }
 
 bool BpsOrchestrator::startPreview(FrameSink sink, std::string& err)
@@ -259,12 +432,21 @@ bool BpsOrchestrator::startProjector(std::string& err)
         return false;
     }
 
-    // LED 电流必须在播放前设置；<=0 表示保留投影仪当前值
-    if (m_cfg.ledCurrent > 0) {
-        const unsigned char led =
-            static_cast<unsigned char>(m_cfg.ledCurrent > 255 ? 255 : m_cfg.ledCurrent);
-        if (PC_SetLedCurrents(m_cfg.projectorSerialNumber, led, led, led) == 0) {
-            qWarning() << "[BPSSDK] PC_SetLedCurrents failed:" << m_cfg.ledCurrent;
+    if (m_cfg.ledCurrent > 0 || m_cfg.ledCurrentR > 0 || m_cfg.ledCurrentG > 0
+        || m_cfg.ledCurrentB > 0) {
+        const int r = m_cfg.ledCurrent > 0 ? m_cfg.ledCurrent : m_cfg.ledCurrentR;
+        const int g = m_cfg.ledCurrent > 0 ? m_cfg.ledCurrent : m_cfg.ledCurrentG;
+        const int b = m_cfg.ledCurrent > 0 ? m_cfg.ledCurrent : m_cfg.ledCurrentB;
+        if (r < 0 || r > 255 || g < 0 || g > 255 || b < 0 || b > 255) {
+            err = "LED current must be in 0..255";
+            return false;
+        }
+        if (!PC_SetLedCurrents(m_cfg.projectorSerialNumber,
+                               static_cast<unsigned char>(r),
+                               static_cast<unsigned char>(g),
+                               static_cast<unsigned char>(b))) {
+            err = "PC_SetLedCurrents failed";
+            return false;
         }
     }
 

@@ -1,0 +1,14 @@
+[
+  {"test":"device-create","expected":"valid","actual":"valid","elapsedMs":0,"result":"PASS","rc":0,"detail":""},
+  {"test":"calibration-load","expected":"0","actual":"0","elapsedMs":0,"result":"PASS","rc":0,"detail":""},
+  {"test":"cached-device","expected":"0/nonempty","actual":"0/MOCK-NORMAL","elapsedMs":0,"result":"PASS","rc":0,"detail":""},
+  {"test":"calibration-serial","expected":"match","actual":"match","elapsedMs":0,"result":"PASS","rc":0,"detail":""},
+  {"test":"cached-health","expected":"device/projector/calibration=1","actual":"0/1/1/1","elapsedMs":0,"result":"PASS","rc":0,"detail":""},
+  {"test":"event-loop","expected":"1","actual":"1","elapsedMs":0,"result":"PASS","rc":0,"detail":""},
+  {"test":"preview","expected":"frames>0/fps>0/running=1","actual":"2/25.000000/1","elapsedMs":57,"result":"PASS","rc":0,"detail":""},
+  {"test":"preview-stop","expected":"0/running=0","actual":"0/0","elapsedMs":0,"result":"PASS","rc":0,"detail":""},
+  {"test":"camera-hardware-trigger","expected":"1/1/2","actual":"0/0/1/1/2","elapsedMs":0,"result":"PASS","rc":0,"detail":""},
+  {"test":"projector-trigger","expected":"0/1","actual":"0/0/0/1","elapsedMs":0,"result":"PASS","rc":0,"detail":""},
+  {"test":"hard-trigger-oneshot","expected":"0/points>0","actual":"0/12","elapsedMs":0,"result":"PASS","rc":0,"detail":""},
+  {"test":"final-state","expected":"recon=0/preview=0/projector=stopped","actual":"0/0/0/0","elapsedMs":0,"result":"PASS","rc":0,"detail":""}
+]

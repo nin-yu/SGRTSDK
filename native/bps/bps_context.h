@@ -6,10 +6,12 @@
 #include "bps_stats.h"
 
 #include <atomic>
+#include <condition_variable>
 #include <map>
 #include <memory>
 #include <mutex>
 #include <string>
+#include <vector>
 
 class BpsCameraBatchSource;
 class BpsCloudSink;
@@ -53,7 +55,24 @@ struct BpsContext
     bool              previewing = false;
 
     BpsHandle   handle = BPS_INVALID_HANDLE;
-    std::string lastError;
+    mutable std::mutex snapshotMutex;
+
+    BpsDeviceSnapshot deviceSnapshot{};
+    BpsCameraParams cameraParams{};
+    BpsProjectorParams projectorParams{};
+
+    mutable std::mutex captureMutex;
+    mutable std::mutex cloudMutex;
+    std::condition_variable cloudCv;
+    std::vector<float> latestCloud;
+    double latestCloudFps = 0.0;
+    long long latestCloudSequence = 0;
+    std::atomic<uint64_t> requestId{1};
+    std::atomic<uint64_t> generation{0};
+    std::atomic<uint64_t> pendingRequest{0};
+    std::atomic<long long> pendingStartedMs{0};
+    std::atomic<bool> cancelRequested{false};
+    std::atomic<int> captureState{0};
 
     ~BpsContext();
 };
@@ -69,8 +88,19 @@ BpsContext* findSession(BpsHandle h);
 /// 取出会话并从注册表移除（调用方接管所有权）；未找到返回 nullptr
 std::unique_ptr<BpsContext> takeSession(BpsHandle h);
 
+/// 当前注册表中的活动会话数。
+size_t activeSessionCount();
+
 /// 记录错误：句柄有效时写入会话，否则写入线程级全局缓冲
 void setError(BpsHandle h, const std::string& msg);
+void setError(BpsHandle h, int code, const std::string& module, const std::string& msg);
+void getErrorInfo(BpsHandle h, BpsErrorInfo* out);
+
+/// 记录结构化日志；回调异常在 SDK 内隔离。
+void logMessage(int level, const char* module, BpsHandle h, uint64_t requestId,
+                uint64_t generation, const char* operation, int64_t elapsedMs,
+                int result, const std::string& message);
+void setLogCallback(BpsLogCallback cb, void* userData);
 
 /// 取错误描述（返回指针无需释放；会话销毁后失效）
 const char* getError(BpsHandle h);

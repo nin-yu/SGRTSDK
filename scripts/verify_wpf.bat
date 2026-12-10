@@ -31,4 +31,8 @@ if defined SGRT_WPF_APP (
 ) else (
     echo [SKIP] SGRT_WPF_APP not set. example: set SGRT_WPF_APP=D:\path\to\Frontend.exe
 )
+if /I "%SGRT_WPF_SMOKE%"=="1" (
+    powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0verify_wpf_smoke.ps1" -Exe "%WPFDEMO%" || exit /b 1
+    echo [PASS] WPF Mock UI startup/close smoke
+)
 exit /b 0

@@ -1,5 +1,5 @@
 #include "bps_camera_batch_source.h"
-#include "bps_config.h"          // BPS_WARN_BATCH_DROPPED / BPS_ERR_CAMERA
+#include "bps_config.h"          // BPS_WARN_BATCH_DROPPED / BPS_EVENT_ERROR_CAMERA
 
 #include <QDebug>
 #include <QString>
@@ -21,13 +21,17 @@ BpsCameraBatchSource::BpsCameraBatchSource(CC_SessionHandle camera,
                                            std::atomic<bool>* paused,
                                            bool skipFirstBatch,
                                            std::function<void(int, const char*)> issueReporter,
-                                           QObject* parent)
+                                           QObject* parent,
+                   int triggerActivation,
+                   int captureMode)
     : IImageBatchSource(parent)
     , m_camera(camera)
     , m_framesPerBatch(framesPerBatch > 0 ? framesPerBatch : 9)
     , m_hwTriggerSource(hwTriggerSource)
     , m_paused(paused)
     , m_skipFirstBatch(skipFirstBatch)
+    , m_triggerActivation(triggerActivation)
+    , m_captureMode(captureMode)
     , m_issueReporter(std::move(issueReporter))
 {
 }
@@ -76,18 +80,36 @@ bool BpsCameraBatchSource::start()
     // 不变式 3：触发源由调用方预设
     if (!m_hwTriggerSource.empty()
         && CCS_SetTriggerSource(m_camera, m_hwTriggerSource.c_str()) != 1) {
-        qWarning() << "[BPSSDK] CCS_SetTriggerSource failed, source:" << m_hwTriggerSource.c_str();
+        setError("CCS_SetTriggerSource failed");
+        reportIssue(BPS_EVENT_ERROR_CAMERA, "CCS_SetTriggerSource failed");
+        emit errorOccurred(QStringLiteral("BpsCameraBatchSource: failed to set trigger source"));
+        return false;
     }
 
-    // 不变式 2：固定下降沿（DMD 图案稳定后再曝光）
-    if (CCS_SetTriggerActivation(m_camera, 0) != 1) {
-        qWarning() << "[BPSSDK] CCS_SetTriggerActivation(Falling) failed";
+    if (m_triggerActivation != BPS_TRIG_ACTIVATION_RISING
+        && m_triggerActivation != BPS_TRIG_ACTIVATION_FALLING) {
+        setError("unsupported trigger activation");
+        return false;
+    }
+    if (CCS_SetTriggerActivation(m_camera,
+            m_triggerActivation == BPS_TRIG_ACTIVATION_RISING) != 1) {
+        setError("CCS_SetTriggerActivation failed");
+        reportIssue(BPS_EVENT_ERROR_CAMERA, "CCS_SetTriggerActivation failed");
+        emit errorOccurred(QStringLiteral("BpsCameraBatchSource: failed to set trigger activation"));
+        return false;
     }
 
-    if (CCS_StartCapture(m_camera, CC_MODE_HardwareTrigger) != 1) {
-        setError("CCS_StartCapture(HardwareTrigger) failed");
-        reportIssue(BPS_ERR_CAMERA, "CCS_StartCapture(HardwareTrigger) failed");
-        emit errorOccurred(QStringLiteral("BpsCameraBatchSource: failed to start hardware trigger capture"));
+    if (m_captureMode != BPS_CAPTURE_MODE_HARDWARE
+        && m_captureMode != BPS_CAPTURE_MODE_SOFTWARE) {
+        setError("reconstruction requires hardware or software trigger capture");
+        return false;
+    }
+    const int nativeMode = m_captureMode == BPS_CAPTURE_MODE_SOFTWARE
+        ? CC_MODE_SoftTrigger : CC_MODE_HardwareTrigger;
+    if (CCS_StartCapture(m_camera, nativeMode) != 1) {
+        setError("CCS_StartCapture failed");
+        reportIssue(BPS_EVENT_ERROR_CAMERA, "CCS_StartCapture failed");
+        emit errorOccurred(QStringLiteral("BpsCameraBatchSource: failed to start trigger capture"));
         return false;
     }
 
@@ -136,8 +158,17 @@ ReconImageBatch BpsCameraBatchSource::nextBatch(int timeoutMs)
             if (!m_hwTriggerSource.empty()) {
                 CCS_SetTriggerSource(m_camera, m_hwTriggerSource.c_str());
             }
-            CCS_SetTriggerActivation(m_camera, 0);
-            CCS_StartCapture(m_camera, CC_MODE_HardwareTrigger);
+            if (CCS_SetTriggerActivation(m_camera,
+                    m_triggerActivation == BPS_TRIG_ACTIVATION_RISING) != 1) {
+                setError("CCS_SetTriggerActivation failed on resume");
+                return ReconImageBatch{};
+            }
+            const int nativeMode = m_captureMode == BPS_CAPTURE_MODE_SOFTWARE
+                ? CC_MODE_SoftTrigger : CC_MODE_HardwareTrigger;
+            if (CCS_StartCapture(m_camera, nativeMode) != 1) {
+                setError("CCS_StartCapture failed on resume");
+                return ReconImageBatch{};
+            }
             m_skipResumeBatch = true;
         }
         if (m_stopped.load()) {
@@ -167,7 +198,7 @@ ReconImageBatch BpsCameraBatchSource::nextBatch(int timeoutMs)
                 // 相机已停流时重试无意义，立即退出避免忙循环刷日志
                 if (CCS_IsCapturing(m_camera) != 1) {
                     setError("camera stopped during collection");
-                    reportIssue(BPS_ERR_CAMERA, "camera stopped during collection");
+                    reportIssue(BPS_EVENT_ERROR_CAMERA, "camera stopped during collection");
                     emit errorOccurred(QStringLiteral("BpsCameraBatchSource: camera stopped during collection"));
                     return ReconImageBatch{};
                 }

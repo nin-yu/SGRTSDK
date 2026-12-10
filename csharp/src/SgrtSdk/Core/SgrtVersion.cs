@@ -9,14 +9,14 @@ namespace SgrtSdk
     public static class SgrtVersion
     {
         public const int Major = 1;
-        public const int Minor = 1;
+        public const int Minor = 2;
         public const int Patch = 0;
 
         /// <summary>公共 C 头的 ABI 版本（include/sgrt/sgrt_version.h）。</summary>
         public const int AbiVersion = 1;
 
         /// <summary>BPS 模块 ABI（bps_abi_version）。</summary>
-        public const int BpsAbiVersion = 1;
+        public const int BpsAbiVersion = 2;
 
         /// <summary>Registration 模块 ABI（reg_abi_version）；1.1.0 修正算法枚举语义后升到 2。</summary>
         public const int RegAbiVersion = 2;
@@ -28,9 +28,14 @@ namespace SgrtSdk
         /// 校验两个原生 DLL 的 ABI 版本；任一不匹配立即抛
         /// <see cref="SgrtSdkException"/>，异常中带模块名与原生版本号。
         /// </summary>
-        public static void RequireAll()
+        public static void RequireBps()
         {
             Require("BPS", BpsNative.bps_abi_version(), BpsAbiVersion);
+        }
+
+        public static void RequireAll()
+        {
+            RequireBps();
             Require("Registration", RegNative.reg_abi_version(), RegAbiVersion);
         }
 

@@ -9,13 +9,13 @@ int main()
     const int bpsAbi = bps_abi_version();
     const int regAbi = reg_abi_version();
 
-    std::printf("SGRTSdk ABI: bps=%d reg=%d (expected bps=1 reg=2)\n", bpsAbi, regAbi);
+    std::printf("SGRTSdk ABI: bps=%d reg=%d (expected bps=2 reg=2)\n", bpsAbi, regAbi);
 
     char version[64] = {0};
     bpsSdkVersion(version, static_cast<int>(sizeof(version)));
     std::printf("BPSSDK version: %s\n", version);
 
-    if (bpsAbi != 1 || regAbi != 2) {
+    if (bpsAbi != 2 || regAbi != 2) {
         std::printf("FAIL: ABI mismatch\n");
         return 1;
     }

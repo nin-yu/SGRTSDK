@@ -1,0 +1,456 @@
+=== [1/6] Mono-BPS algorithm: ReconDLL ===
+
+jom 1.1.4 - empower your cores
+
+	D:\qt\Tools\QtCreator\bin\jom\jom.exe -f Makefile.Release
+=== [2/6] SGRTSdk: BPSSDK ===
+
+jom 1.1.4 - empower your cores
+
+	D:\qt\Tools\QtCreator\bin\jom\jom.exe -f Makefile.Release
+=== [3/6] collect RegistrationDLL from Mono-BPS ===
+=== [4/6] SGRTSdk: BpsSdkTestApp ===
+
+jom 1.1.4 - empower your cores
+
+	D:\qt\Tools\QtCreator\bin\jom\jom.exe -f Makefile.Release
+=== [5/6] managed: SgrtSdk + examples ===
+  正在确定要还原的项目…
+  所有项目均是最新的，无法还原。
+  SgrtSdk -> D:\qt\code\SGRTSdk\csharp\src\SgrtSdk\bin\Release\net8.0\SgrtSdk.dll
+  SgrtSdk.Wpf -> D:\qt\code\SGRTSdk\csharp\src\SgrtSdk.Wpf\bin\Release\net8.0-windows\SgrtSdk.Wpf.dll
+
+已成功生成。
+    0 个警告
+    0 个错误
+
+已用时间 00:00:01.41
+  正在确定要还原的项目…
+  所有项目均是最新的，无法还原。
+  SgrtSdk -> D:\qt\code\SGRTSdk\csharp\src\SgrtSdk\bin\Release\net8.0\SgrtSdk.dll
+  SgrtSdk.Smoke -> D:\qt\code\SGRTSdk\examples\csharp\SgrtSdk.Smoke\bin\Release\net8.0\SgrtSdk.Smoke.dll
+
+已成功生成。
+    0 个警告
+    0 个错误
+
+已用时间 00:00:01.59
+  正在确定要还原的项目…
+  所有项目均是最新的，无法还原。
+  SgrtSdk -> D:\qt\code\SGRTSdk\csharp\src\SgrtSdk\bin\Release\net8.0\SgrtSdk.dll
+  SgrtSdk.Wpf -> D:\qt\code\SGRTSdk\csharp\src\SgrtSdk.Wpf\bin\Release\net8.0-windows\SgrtSdk.Wpf.dll
+  SgrtSdk.WpfDemo -> D:\qt\code\SGRTSdk\examples\wpf\SgrtSdk.WpfDemo\bin\Release\net8.0-windows\SgrtSdk.WpfDemo.dll
+
+已成功生成。
+    0 个警告
+    0 个错误
+
+已用时间 00:00:01.77
+=== [6/6] check artifacts ===
+      BPSSDK.dll [OK] 
+      BPSSDK.lib [OK] 
+      RegistrationDLL.dll [OK] 
+      RegistrationDLL.lib [OK] 
+      ReconDLL.dll [OK] 
+      CameraControlDLL.dll [OK] 
+      ProjectorControlDLL.dll [OK] 
+      BpsSdkTestApp.exe [OK] 
+      SgrtSdk.h [OK] 
+      SgrtSdk.dll [OK] 
+      SgrtSdk.Wpf.dll [OK] 
+      SgrtSdk.Smoke.exe [OK] 
+
+BUILD OK: D:\qt\code\SGRTSdk\build\release
+
+jom 1.1.4 - empower your cores
+
+	D:\qt\Tools\QtCreator\bin\jom\jom.exe -f Makefile.Release
+
+jom 1.1.4 - empower your cores
+
+	D:\qt\Tools\QtCreator\bin\jom\jom.exe -f Makefile.Release
+MOCK BUILD OK: D:\qt\code\SGRTSdk\build\mock
+=== [1/7] SDK binaries ===
+=== [2/7] Third-party runtime ===
+=== [3/7] Vendor camera runtime -> bin\driver ===
+=== [4/7] Qt runtime (Core/Gui/Widgets + platform plugin) ===
+=== [5/7] Public headers + import libraries + managed + examples/docs/licenses ===
+=== [6/7] manifest ===
+=== [7/7] manifest.json + release archive ===
+  manifest : D:\qt\code\SGRTSdk\out\SGRTSdk\manifest.json
+  archive  : D:\qt\code\SGRTSdk\out\releases\SGRTSdk-1.2.0.zip (51.1 MB)
+  sha256   : 1D6999280FB7E32AFEBA7435C3710B2AEE6760B20851F53BA3EB7D14AFD05885
+  version  : 1.2.0 (abi 1), core 29 / driver 39
+
+PACKAGE OK: D:\qt\code\SGRTSdk\out\SGRTSdk
+  bin\core              29 DLLs  SDK + OpenCV/PCL/VTK/Qt runtime (always)
+  bin\driver            39 DLLs  camera vendor runtime (skip for offline recon)
+  include\sgrt          public C headers (umbrella: SgrtSdk.h)
+  lib                   import libraries
+  lib\net8.0-windows    SgrtSdk.dll + SgrtSdk.Wpf.dll
+  examples docs licenses
+
+deployment: add BOTH bin\core and bin\driver to PATH, or copy both next to the host exe.
+full per-DLL breakdown: docs\dependencies.md
+MOCK MATRIX PASS: 0 failures
+MOCK MATRIX PASS: 0 failures
+MOCK MATRIX PASS: 0 failures
+MOCK MATRIX PASS: 0 failures
+HEALTH PASS: 0 failures, 0 skips
+BPSSDK version 1.2.0-mock
+config: camSN=MOCK-NORMAL projSN=MOCK-PROJECTOR projTag=4 trigger=0 expose=100000us frames=9
+calib : mock-calibration.xml
+stress[0] ok callbacks=1/2/3
+stress[1] ok callbacks=1/2/3
+stress[2] ok callbacks=1/2/3
+stress[3] ok callbacks=1/2/3
+stress[4] ok callbacks=1/2/3
+stress[5] ok callbacks=1/2/3
+stress[6] ok callbacks=1/2/3
+stress[7] ok callbacks=1/2/3
+stress[8] ok callbacks=1/2/3
+stress[9] ok callbacks=1/2/3
+stress[10] ok callbacks=1/2/3
+stress[11] ok callbacks=1/2/3
+stress[12] ok callbacks=1/2/3
+stress[13] ok callbacks=1/2/3
+stress[14] ok callbacks=1/2/3
+stress[15] ok callbacks=1/2/3
+stress[16] ok callbacks=1/2/3
+stress[17] ok callbacks=1/2/3
+stress[18] ok callbacks=1/2/3
+stress[19] ok callbacks=1/2/3
+stress done: 20 iterations, 0 failures, 0 callback failures, 0 destroyed-handle failures
+[layout] PASS (BpsDeviceInfo=260B, BpsDeviceConfig=212B, BpsReconParams=56B, BpsProjectorInfo=200B, BpsCameraParams=96B, BpsProjectorParams=56B, BpsDeviceSnapshot=1080B, BpsCloudBuffer=40B, BpsErrorInfo=356B, BpsHealthStatus=288B, BpsStatsSnapshot=80B)
+[enums] PASS (84 values)
+[abi] PASS (bps=2, sdk=1.2.0-mock)
+[enumerate] PASS (9 cameras)
+  [0] SN=MOCK-NORMAL model=Mock Camera vendor=1 interface=1 connected=1
+  [1] SN=MOCK-DELAY model=Mock Camera vendor=1 interface=1 connected=1
+  [2] SN=MOCK-EMPTY model=Mock Camera vendor=1 interface=1 connected=1
+  [3] SN=MOCK-TIMEOUT model=Mock Camera vendor=1 interface=1 connected=1
+  [4] SN=MOCK-DISCONNECT model=Mock Camera vendor=1 interface=1 connected=1
+  [5] SN=MOCK-1006-EMPTY model=Mock Camera vendor=1 interface=1 connected=1
+  [6] SN=MOCK-CANCEL model=Mock Camera vendor=1 interface=1 connected=1
+  [7] SN=MOCK-EXIT-RACE model=Mock Camera vendor=1 interface=1 connected=1
+  [8] SN=MOCK-SKIP-RETRY model=Mock Camera vendor=1 interface=1 connected=1
+[enumerate-projectors] PASS (1 projectors)
+  [0] SN=MOCK-PROJECTOR model=Mock Projector connected=1
+[error] code=0 module=BPS device= text=BPS: no error
+[device] camera=MOCK-NORMAL projector=MOCK-PROJECTOR resolution=1280x720 cameraOpen=1
+[params] exposureUs=10000 gainDb=1 captureMode=1 LED=[100, 100, 100] brightness=100
+[stats] batches=0 points=0 projectorState=0 lastCaptureMs=0
+[capture] points=12 fps=31 sequence=1
+[callbacks] registered; borrowed buffers/messages are not retained
+[close] bpsDestroy completed
+PASS: Python BPSSDK smoke
+MOCK VERIFY OK
+sgrt_smoke.cpp
+[abi] PASS (bps=2, sdk=1.2.0-mock, versionLength=10)
+[layout] PASS (11 POD structures, compile-time sizeof/offsetof)
+[enums] PASS (84 values)
+[enumerate] PASS (9 cameras)
+  [0] SN=MOCK-NORMAL model=Mock Camera vendor=1 interface=1 connected=1
+  [1] SN=MOCK-DELAY model=Mock Camera vendor=1 interface=1 connected=1
+  [2] SN=MOCK-EMPTY model=Mock Camera vendor=1 interface=1 connected=1
+  [3] SN=MOCK-TIMEOUT model=Mock Camera vendor=1 interface=1 connected=1
+  [4] SN=MOCK-DISCONNECT model=Mock Camera vendor=1 interface=1 connected=1
+  [5] SN=MOCK-1006-EMPTY model=Mock Camera vendor=1 interface=1 connected=1
+  [6] SN=MOCK-CANCEL model=Mock Camera vendor=1 interface=1 connected=1
+  [7] SN=MOCK-EXIT-RACE model=Mock Camera vendor=1 interface=1 connected=1
+  [8] SN=MOCK-SKIP-RETRY model=Mock Camera vendor=1 interface=1 connected=1
+[enumerate-projectors] PASS (1 projectors)
+  [0] SN=MOCK-PROJECTOR model=Mock Projector connected=1
+[error] code=0 module=BPS text=BPS: no error
+[device] camera=MOCK-NORMAL projector=MOCK-PROJECTOR resolution=1280x720 cameraOpen=1
+[params] exposureUs=10000 gainDb=1 captureMode=1 LED=100,100,100 brightness=100
+[capture] points=12 fps=31 sequence=1
+[callbacks] registered statusCalls=3
+[close] Dispose completed (bpsDestroy)
+PASS: C++ BPSSDK smoke
+CPP MOCK VERIFY OK
+CLOUD EXPORTER SMOKE OK
+CLOUD EXPORT VERIFY OK
+HASH NEGATIVE TEST PASS: verifier rejected tampered component
+PACKAGE VERIFY OK: D:\qt\code\SGRTSdk\out\SGRTSdk
+[INFO] staging native tests from D:\qt\code\SGRTSdk\build\release
+[INFO] building managed apps
+  正在确定要还原的项目…
+  所有项目均是最新的，无法还原。
+  SgrtSdk -> D:\qt\code\SGRTSdk\csharp\src\SgrtSdk\bin\Release\net8.0\SgrtSdk.dll
+  SgrtSdk.Wpf -> D:\qt\code\SGRTSdk\csharp\src\SgrtSdk.Wpf\bin\Release\net8.0-windows\SgrtSdk.Wpf.dll
+
+已成功生成。
+    0 个警告
+    0 个错误
+
+已用时间 00:00:01.33
+  正在确定要还原的项目…
+  所有项目均是最新的，无法还原。
+  SgrtSdk -> D:\qt\code\SGRTSdk\csharp\src\SgrtSdk\bin\Release\net8.0\SgrtSdk.dll
+  SgrtSdk.Smoke -> D:\qt\code\SGRTSdk\examples\csharp\SgrtSdk.Smoke\bin\Release\net8.0\SgrtSdk.Smoke.dll
+
+已成功生成。
+    0 个警告
+    0 个错误
+
+已用时间 00:00:01.23
+=== [1/3] SgrtSdk.Smoke ===
+=== SgrtSdk.Smoke (SGRTSdk 1.2.0) ===
+
+[layout]
+  ok   BpsDeviceInfo 260B got 260
+  ok   BpsDeviceConfig 212B got 212
+  ok   BpsReconParams 56B got 56
+  ok   BpsProjectorInfo 200B got 200
+  ok   BpsCameraParams 96B got 96
+  ok   BpsProjectorParams 56B got 56
+  ok   BpsCloudBuffer 40B got 40
+  ok   BpsErrorInfo 356B got 356
+  ok   BpsHealthStatus 288B got 288
+  ok   BpsStatsSnapshot 80B got 80
+  ok   RegParamsC 36B got 36
+
+[abi]
+  ok   ABI sgrt=1 bps=2 reg=2 
+
+[bps]
+  cameras: 1
+    SN=DJ56140AAK00003 model=CDM-A2001-PGM50-NIR vendor=Imv if=GigE
+  ok   枚举不崩溃 
+  projectors: 0
+  ok   投影仪枚举不崩溃 
+
+[registration]
+  converged=True fitness=0.000E+000 elapsed=0.0ms
+  ok   收敛 
+  ok   单位变换 
+  ok   对齐点数一致 
+
+[registration-dynamic-free]
+  ok   DynamicFree algorithm 0 converged=True fitness=0.000E+000 points=900
+  ok   DynamicFree algorithm 1 converged=True fitness=0.000E+000 points=900
+[pcl::GeneralizedIterativeClosestPoint::setNumberOfThreads] Parallelization is requested, but OpenMP is not available! Continuing without parallelization.
+  ok   DynamicFree algorithm 2 converged=True fitness=0.000E+000 points=900
+[VoxelGridCovariance::filter] No voxels with a sufficient number of points. Grid will not be searchable. You can try reducing the min number of points required per voxel or increasing the voxel/leaf size
+  ok   DynamicFree algorithm 3 converged=True fitness=0.000E+000 points=900
+
+[registration-round-trip]
+  ok   PCD 存盘回读 converged=True points=400
+
+[errors]
+  Registration native=-2: regRegister: source cloud not loaded
+  ok   无点云配准应抛 SgrtSdkException 
+
+PASS: SgrtSdk unified smoke OK
+[KNOWN] SgrtSdk.Smoke exit 0xC0000409 - CameraControlDLL exit-time abort (D7)
+[PASS] SgrtSdk.Smoke 
+=== [2/3] BpsSdkTestApp ===
+BPSSDK version 1.2.0
+config: camSN=DJ56140AAK00003 projSN=LCR2@monobps projTag=4 trigger=0 expose=100000us frames=9
+calib : D:\qt\code\aBPS\Mono-BPS\release\SLCalibParams.xml
+bpsCreate ok, handle=1
+resolved trigger source: 3, activation: 2
+camera: DJ56140AAK00003 CDM-A2001-PGM50-NIR 1920x1200 ip=169.254.193.1 projector=LCR2@monobps fw=app=3.1.0 api=3.1.0 swcfg=69.0.0 seqcfg=69.0.1
+camera params: exposure=25000us gain=1.00 triggerSource=3 activation=2 captureMode=2
+projector params: pattern=4 exposure=100000us framePeriod=100000us trigger=0/1 led=200/200/200
+cloud subscription id = 2
+set parameter[TriggerSource] value = Line1 success
+set parameter[TriggerActivation] value = FallingEdge success
+set parameter[TriggerSelector] value = FrameStart success
+set parameter[TriggerMode] value = On success
+GigE network tolerance configured (answerTimeout=1000ms, interPacketTimeout=50ms, resendMaxPkt=512, maxLostPkt=100)
+Hardware trigger capture started (polling mode, buffer=30)
+[Projector] Trigger:      TRIG_OUT_1
+[Projector] Inverted:     FALSE (Active High)
+[Projector] Rising Edge:  0xFF (255)
+[Projector]  -> Delay:   27.336 microseconds
+[Projector] Falling Edge: 0xBB (187)
+[Projector] Trigger:      TRIG_OUT_1
+[Projector] Inverted:     FALSE (Active High)
+[Projector] Rising Edge:  0xFF (255)
+[Projector]  -> Delay:   27.336 microseconds
+[Projector] Falling Edge: 0xBB (187)
+get frame failed! ErrorCode[-119]
+[status] code=2001 msg=frame acquisition stalled; batch incomplete
+[status] code=1001 msg=oneshot recon started
+bpsStartRecon(OneShot) ok; waiting for point cloud...
+[cloud#1] handle=1 count=156400 fps=0.00 t=5522626ms bbox X[-187.9,431.9] Y[-539.2,567.8] Z[-134.7,448.8]
+[status] code=1006 msg=oneshot done; call bpsStopRecon to release pipeline
+[status] code=1002 msg=recon stopped
+
+===== summary =====
+mode              : OneShot
+run duration      : 884 ms
+cloud callbacks   : 1
+status callbacks  : 4
+last point count  : 156400
+point count range : [156400, 156400]
+last fps (SDK)    : 0.00
+start->first cloud: 2010 ms
+bbox cost in cb   : 0.0 ms (last callback)
+self stopped      : no
+event loop        : processEvents in loop
+===================
+[PASS] BpsSdkTestApp
+=== [3/3] BpsSdkTestApp four subcommands ===
+BPSSDK version 1.2.0
+config: camSN=DJ56140AAK00003 projSN=LCR2@monobps projTag=4 trigger=0 expose=100000us frames=9
+calib : D:\qt\code\aBPS\Mono-BPS\release\SLCalibParams.xml
+
+===== subcommand --preview (3s) =====
+[stats] poll     fps=0.00 points=0 batches=0 dropped=0 projState=0
+[stats] poll     fps=0.00 points=0 batches=0 dropped=0 projState=0
+[stats] poll     fps=0.00 points=0 batches=0 dropped=0 projState=0
+[preview] frames=114 fps=50.00 isPreviewing=1 (expect 1)
+set parameter[TriggerSource] value = Line1 success
+set parameter[TriggerActivation] value = FallingEdge fail, ErrorCode[-111]
+set parameter[TriggerSelector] value = FrameStart success
+set parameter[TriggerMode] value = On success
+set parameter[TriggerActivation] value = FallingEdge success
+set parameter[TriggerSelector] value = FrameStart success
+set parameter[TriggerMode] value = On success
+GigE network tolerance configured (answerTimeout=1000ms, interPacketTimeout=50ms, resendMaxPkt=512, maxLostPkt=100)
+Hardware trigger capture started (polling mode, buffer=30)
+[Projector] Trigger:      TRIG_OUT_1
+[Projector] Inverted:     FALSE (Active High)
+[Projector] Rising Edge:  0xFF (255)
+[Projector]  -> Delay:   27.336 microseconds
+[Projector] Falling Edge: 0xBB (187)
+[Projector] Trigger:      TRIG_OUT_1
+[Projector] Inverted:     FALSE (Active High)
+[Projector] Rising Edge:  0xFF (255)
+[Projector]  -> Delay:   27.336 microseconds
+[Projector] Falling Edge: 0xBB (187)
+get frame failed! ErrorCode[-119]
+[status] code=2001 msg=frame acquisition stalled; batch incomplete
+[status] code=1001 msg=online recon started
+[preview] bpsStartPreview during recon rc=-4 (expect -4)
+get frame failed! ErrorCode[-119]
+[cloud#1] handle=1 count=132077 fps=0.00 t=5530171ms bbox X[-188.3,260.5] Y[-536.9,92.8] Z[-183.1,448.5]
+[status] code=1002 msg=recon stopped
+[status] code=1002 msg=recon stopped
+[PASS] --preview
+
+===== subcommand --pause =====
+set parameter[TriggerSource] value = Line1 success
+set parameter[TriggerActivation] value = FallingEdge success
+set parameter[TriggerSelector] value = FrameStart success
+set parameter[TriggerMode] value = On success
+GigE network tolerance configured (answerTimeout=1000ms, interPacketTimeout=50ms, resendMaxPkt=512, maxLostPkt=100)
+Hardware trigger capture started (polling mode, buffer=30)
+[Projector] Trigger:      TRIG_OUT_1
+[Projector] Inverted:     FALSE (Active High)
+[Projector] Rising Edge:  0xFF (255)
+[Projector]  -> Delay:   27.336 microseconds
+[Projector] Falling Edge: 0xBB (187)
+[Projector] Trigger:      TRIG_OUT_1
+[Projector] Inverted:     FALSE (Active High)
+[Projector] Rising Edge:  0xFF (255)
+[Projector]  -> Delay:   27.336 microseconds
+[Projector] Falling Edge: 0xBB (187)
+get frame failed! ErrorCode[-119]
+[status] code=2001 msg=frame acquisition stalled; batch incomplete
+[status] code=1001 msg=online recon started
+[cloud#1] handle=2 count=155494 fps=0.00 t=5533499ms bbox X[-187.8,433.1] Y[-539.0,571.2] Z[-134.7,448.7]
+[stats] poll     fps=0.00 points=155494 batches=1 dropped=0 projState=2
+[cloud#2] handle=2 count=154489 fps=1.20 t=5534331ms bbox X[-187.7,432.8] Y[-538.7,572.9] Z[-135.6,448.6]
+[stats] poll     fps=1.20 points=154489 batches=2 dropped=0 projState=2
+[cloud#3] handle=2 count=153755 fps=1.19 t=5535168ms bbox X[-187.7,433.2] Y[-538.5,573.5] Z[-134.7,448.7]
+[stats] poll     fps=1.19 points=153755 batches=3 dropped=0 projState=2
+[pause] clouds before pause=3
+[status] code=1004 msg=recon paused (pipeline kept)
+get frame failed! ErrorCode[-119]
+[status] code=2001 msg=frame acquisition stalled; batch incomplete
+[stats] poll     fps=1.19 points=153755 batches=3 dropped=1 projState=0
+[stats] poll     fps=1.19 points=153755 batches=3 dropped=1 projState=0
+[stats] poll     fps=1.19 points=153755 batches=3 dropped=1 projState=0
+[stats] poll     fps=1.19 points=153755 batches=3 dropped=1 projState=0
+[pause] 5s pause: errors=0 (expect 0) warns=2 clouds=3
+set parameter[TriggerSource] value = Line1 success
+set parameter[TriggerActivation] value = FallingEdge success
+set parameter[TriggerSelector] value = FrameStart success
+set parameter[TriggerMode] value = On success
+GigE network tolerance configured (answerTimeout=1000ms, interPacketTimeout=50ms, resendMaxPkt=512, maxLostPkt=100)
+Hardware trigger capture started (polling mode, buffer=30)
+set parameter[TriggerSource] value = Line1 success
+set parameter[TriggerActivation] value = FallingEdge success
+set parameter[TriggerSelector] value = FrameStart success
+set parameter[TriggerMode] value = On success
+GigE network tolerance configured (answerTimeout=1000ms, interPacketTimeout=50ms, resendMaxPkt=512, maxLostPkt=100)
+Hardware trigger capture started (polling mode, buffer=30)
+[Projector] Trigger:      TRIG_OUT_1
+[Projector] Inverted:     FALSE (Active High)
+[Projector] Rising Edge:  0xFF (255)
+[Projector]  -> Delay:   27.336 microseconds
+[Projector] Falling Edge: 0xBB (187)
+[Projector] Trigger:      TRIG_OUT_1
+[Projector] Inverted:     FALSE (Active High)
+[Projector] Rising Edge:  0xFF (255)
+[Projector]  -> Delay:   27.336 microseconds
+[Projector] Falling Edge: 0xBB (187)
+get frame failed! ErrorCode[-119]
+[status] code=2001 msg=frame acquisition stalled; batch incomplete
+[status] code=1001 msg=online recon started
+[status] code=1005 msg=recon resumed (pipeline restarted)
+[cloud#4] handle=2 count=154922 fps=0.00 t=5543270ms bbox X[-187.7,434.4] Y[-538.3,575.2] Z[-135.2,448.7]
+[stats] poll     fps=0.00 points=154922 batches=4 dropped=0 projState=2
+[cloud#5] handle=2 count=153871 fps=1.24 t=5544078ms bbox X[-187.7,433.3] Y[-538.5,574.6] Z[-135.3,448.7]
+[stats] poll     fps=1.24 points=153871 batches=5 dropped=0 projState=2
+[cloud#6] handle=2 count=153160 fps=1.21 t=5544904ms bbox X[-187.5,432.6] Y[-538.5,571.5] Z[-135.4,448.6]
+[stats] poll     fps=1.21 points=153160 batches=6 dropped=0 projState=2
+[cloud#7] handle=2 count=152538 fps=1.24 t=5545711ms bbox X[-187.7,432.9] Y[-538.2,571.9] Z[-135.0,448.7]
+[stats] poll     fps=1.24 points=152538 batches=7 dropped=0 projState=2
+[cloud#8] handle=2 count=152114 fps=1.19 t=5546550ms bbox X[-187.6,433.4] Y[-538.2,574.3] Z[-134.1,448.6]
+[cloud#9] handle=2 count=151649 fps=1.18 t=5547396ms bbox X[-187.5,433.0] Y[-538.7,573.7] Z[-134.0,448.6]
+[stats] poll     fps=1.18 points=151649 batches=9 dropped=0 projState=2
+[cloud#10] handle=2 count=151242 fps=1.21 t=5548223ms bbox X[-187.6,432.9] Y[-538.4,572.5] Z[-135.2,448.6]
+[pause] clouds at/after resume=3/10 (before=3)
+get frame failed! ErrorCode[-119]
+[status] code=1002 msg=recon stopped
+[PASS] --pause
+
+===== subcommand --oneshot =====
+set parameter[TriggerSource] value = Line1 success
+set parameter[TriggerActivation] value = FallingEdge success
+set parameter[TriggerSelector] value = FrameStart success
+set parameter[TriggerMode] value = On success
+GigE network tolerance configured (answerTimeout=1000ms, interPacketTimeout=50ms, resendMaxPkt=512, maxLostPkt=100)
+Hardware trigger capture started (polling mode, buffer=30)
+[Projector] Trigger:      TRIG_OUT_1
+[Projector] Inverted:     FALSE (Active High)
+[Projector] Rising Edge:  0xFF (255)
+[Projector]  -> Delay:   27.336 microseconds
+[Projector] Falling Edge: 0xBB (187)
+[Projector] Trigger:      TRIG_OUT_1
+[Projector] Inverted:     FALSE (Active High)
+[Projector] Rising Edge:  0xFF (255)
+[Projector]  -> Delay:   27.336 microseconds
+[Projector] Falling Edge: 0xBB (187)
+get frame failed! ErrorCode[-119]
+[status] code=2001 msg=frame acquisition stalled; batch incomplete
+[status] code=1001 msg=oneshot recon started
+[cloud#1] handle=3 count=153093 fps=0.00 t=5551459ms bbox X[-187.8,431.6] Y[-538.4,567.9] Z[-135.2,448.7]
+[status] code=1006 msg=oneshot done; call bpsStopRecon to release pipeline
+[oneshot] 1006=1 clouds=1 elapsed=2045ms
+[status] code=1002 msg=recon stopped
+[oneshot] projectorState=0 (expect !=2, i.e. not playing)
+[oneshot] frames after resume-to-preview=75
+[status] code=1002 msg=recon stopped
+[PASS] --oneshot
+
+===== subcommands summary: PASS =====
+[PASS] subcommands
+NATIVE VERIFY OK
+[PASS] WPF demo build
+[SKIP] SGRT_WPF_APP not set. example: set SGRT_WPF_APP=D:\path\to\Frontend.exe
+
+jom 1.1.4 - empower your cores
+
+	D:\qt\Tools\QtCreator\bin\jom\jom.exe -f Makefile.Release
+SGRTSdk ABI: bps=2 reg=2 (expected bps=2 reg=2)
+BPSSDK version: 1.2.0
+PASS: qmake consumer OK
+CONSUMER QMAKE VERIFY OK
+
+VERIFY ALL OK

@@ -8,7 +8,8 @@ BpsCloudSink::BpsCloudSink(BpsCallbackRegistry* registry, BpsHandle handle,
                            int decimate, std::atomic<bool>* runningFlag,
                            BpsStats* stats, bool oneshot,
                            std::function<void(bool, int, const char*)> resultReporter,
-                           QObject* parent)
+                           QObject* parent,
+                           std::function<void(const float*, int, double)> cloudObserver)
     : IPointCloudSink(parent)
     , m_registry(registry)
     , m_handle(handle)
@@ -17,6 +18,7 @@ BpsCloudSink::BpsCloudSink(BpsCallbackRegistry* registry, BpsHandle handle,
     , m_stats(stats)
     , m_oneshot(oneshot)
     , m_resultReporter(std::move(resultReporter))
+    , m_cloudObserver(std::move(cloudObserver))
 {
 }
 
@@ -62,6 +64,9 @@ void BpsCloudSink::consume(PointCloudT::Ptr cloud,
             std::chrono::duration<double>(now - m_lastEmitTime).count();
         if (dtSec > 1e-6) {
             m_lastFps = 1.0 / dtSec;
+            if (m_stats) {
+                m_stats->lastBatchIntervalMs.store(dtSec * 1000.0);
+            }
         }
     }
     m_lastEmitTime = now;
@@ -72,6 +77,10 @@ void BpsCloudSink::consume(PointCloudT::Ptr cloud,
         m_stats->fps.store(m_lastFps);
         m_stats->pointCount.store(m_lastCount);
         m_stats->batches.fetch_add(1);
+    }
+
+    if (m_cloudObserver) {
+        m_cloudObserver(out, static_cast<int>(count), m_lastFps);
     }
 
     // 在处理线程上直接回调（不引入队列信号）
@@ -98,6 +107,9 @@ void BpsCloudSink::finish()
     // D6 契约（等价实现，勿改成 sink 自停）：若在这里调用 pipeline->stop()，
     // worker 线程会等待自己退出而死锁；故自停职责由宿主收 1006 后调
     // bpsStopRecon 承担（见 bps_c_api.h / docs/verification.md）。
+    if (m_cloudObserver) {
+        m_cloudObserver(nullptr, 0, -1.0);
+    }
     if (m_oneshot && m_registry) {
         m_registry->emitStatus(m_handle, BPS_STATUS_ONESHOT_DONE,
                                "oneshot done; call bpsStopRecon to release pipeline");

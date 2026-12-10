@@ -140,8 +140,11 @@ if ($ReleaseDir) {
         Pop-Location
     }
 
+    $archiveHash = (Get-FileHash -Path $zipPath -Algorithm SHA256).Hash
+    [System.IO.File]::WriteAllText("$zipPath.sha256", "$archiveHash  $([System.IO.Path]::GetFileName($zipPath))`r`n", (New-Object System.Text.UTF8Encoding($false)))
     $zipMb = [math]::Round((Get-Item $zipPath).Length / 1MB, 1)
     Write-Host "  archive  : $zipPath ($zipMb MB)"
+    Write-Host "  sha256   : $archiveHash"
 }
 
 Write-Host "  version  : $pkgVersion (abi $abi), core $($layerCount['core']) / driver $($layerCount['driver'])"

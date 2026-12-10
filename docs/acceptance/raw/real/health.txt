@@ -1,0 +1,38 @@
+BPSSDK version 1.2.0
+set parameter[TriggerSource] value = Line1 success
+set parameter[TriggerActivation] value = FallingEdge fail, ErrorCode[-111]
+set parameter[TriggerSelector] value = FrameStart success
+set parameter[TriggerMode] value = On success
+set parameter[TriggerActivation] value = FallingEdge success
+set parameter[TriggerSource] value = Line1 success
+set parameter[TriggerActivation] value = FallingEdge success
+set parameter[TriggerSelector] value = FrameStart success
+set parameter[TriggerMode] value = On success
+GigE network tolerance configured (answerTimeout=1000ms, interPacketTimeout=50ms, resendMaxPkt=512, maxLostPkt=100)
+Hardware trigger capture started (polling mode, buffer=30)
+[Projector] Trigger:      TRIG_OUT_1
+[Projector] Inverted:     FALSE (Active High)
+[Projector] Rising Edge:  0xFF (255)
+[Projector]  -> Delay:   27.336 microseconds
+[Projector] Falling Edge: 0xBB (187)
+[Projector] Trigger:      TRIG_OUT_1
+[Projector] Inverted:     FALSE (Active High)
+[Projector] Rising Edge:  0xFF (255)
+[Projector]  -> Delay:   27.336 microseconds
+[Projector] Falling Edge: 0xBB (187)
+get frame failed! ErrorCode[-119]
+get frame failed! ErrorCode[-119]
+[PASS] health device-create            expected=valid actual=valid elapsed=821ms rc=0
+[PASS] health calibration-load         expected=0 actual=0 elapsed=1ms rc=0
+[PASS] health cached-device            expected=0/nonempty actual=0/DJ56140AAK00003 elapsed=0ms rc=0
+[PASS] health calibration-serial       expected=match actual=match elapsed=0ms rc=0
+[PASS] health cached-health            expected=device/projector/calibration=1 actual=0/1/1/1 elapsed=0ms rc=0
+[PASS] health event-loop               expected=1 actual=1 elapsed=0ms rc=0
+[PASS] health preview                  expected=frames>0/fps>0/running=1 actual=1/50.000000/1 elapsed=363ms rc=0
+[PASS] health preview-stop             expected=0/running=0 actual=0/0 elapsed=0ms rc=0
+[PASS] health camera-hardware-trigger  expected=3/2/2 actual=0/0/3/2/2 elapsed=0ms rc=0
+[PASS] health projector-trigger        expected=0/1 actual=0/0/0/1 elapsed=0ms rc=0
+[PASS] health hard-trigger-oneshot     expected=0/points>0 actual=0/137700 elapsed=3026ms rc=0
+[PASS] health final-state              expected=recon=0/preview=0/projector=stopped actual=0/0/0/0 elapsed=0ms rc=0
+HEALTH PASS: 0 failures, 0 skips
+EXIT=-1073740791

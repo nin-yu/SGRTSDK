@@ -82,7 +82,8 @@ if exist "%SGRT_QT_BIN%\..\plugins\platforms\qwindows.dll" (
     mkdir "%DEST%\bin\core\platforms" >nul 2>&1
     copy /y "%SGRT_QT_BIN%\..\plugins\platforms\qwindows.dll" "%DEST%\bin\core\platforms\" >nul
 ) else (
-    echo [WARN] qwindows.dll not found
+    echo [ERROR] required platform plugin missing: %SGRT_QT_BIN%\..\plugins\platforms\qwindows.dll
+    goto :fail
 )
 
 echo === [5/7] Public headers + import libraries + managed + examples/docs/licenses ===
@@ -149,10 +150,6 @@ if exist "%DEST%\bin\driver\*.dll" for %%F in ("%DEST%\bin\driver\*.dll") do set
 
 > "%DEST%\VERSION.txt" echo SGRTSdk package
 >> "%DEST%\VERSION.txt" echo built: %DATE% %TIME%
->> "%DEST%\VERSION.txt" echo managed: 1.1.0
->> "%DEST%\VERSION.txt" echo sgrt abi: 1
->> "%DEST%\VERSION.txt" echo bps abi: 1
->> "%DEST%\VERSION.txt" echo reg abi: 2
 >> "%DEST%\VERSION.txt" echo bin\core dlls: %CORE_N%
 >> "%DEST%\VERSION.txt" echo bin\driver dlls: %DRIVER_N%
 call :commit "%SGRT_ROOT%" "sgrtsdk"
@@ -177,9 +174,10 @@ exit /b 0
 
 :copy_from
 if exist "%~1\%~2" (
-    copy /y "%~1\%~2" "%DEST%\bin\core\" >nul
+    copy /y "%~1\%~2" "%DEST%\bin\core\" >nul || goto :fail
 ) else (
-    echo [WARN] missing %~3: %~1\%~2
+    echo [ERROR] required %~3 runtime missing: %~1\%~2
+    goto :fail
 )
 exit /b 0
 

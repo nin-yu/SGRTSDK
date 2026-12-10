@@ -1,0 +1,63 @@
+BPSSDK version 1.2.0
+config: camSN=DJ56140AAK00003 projSN=LCR2@monobps projTag=4 trigger=0 expose=100000us frames=9
+calib : D:\qt\code\aBPS\Mono-BPS\release\SLCalibParams.xml
+bpsCreate ok, handle=1
+resolved trigger source: 3, activation: 2
+camera: DJ56140AAK00003 CDM-A2001-PGM50-NIR 1920x1200 ip=169.254.193.1 projector=LCR2@monobps fw=app=3.1.0 api=3.1.0 swcfg=69.0.0 seqcfg=69.0.1
+camera params: exposure=25000us gain=1.00 triggerSource=3 activation=2 captureMode=2
+projector params: pattern=4 exposure=100000us framePeriod=100000us trigger=0/1 led=200/200/200
+cloud subscription id = 2
+set parameter[TriggerSource] value = Line1 success
+set parameter[TriggerActivation] value = FallingEdge fail, ErrorCode[-111]
+set parameter[TriggerSelector] value = FrameStart success
+set parameter[TriggerMode] value = On success
+set parameter[TriggerActivation] value = FallingEdge success
+set parameter[TriggerSelector] value = FrameStart success
+set parameter[TriggerMode] value = On success
+GigE network tolerance configured (answerTimeout=1000ms, interPacketTimeout=50ms, resendMaxPkt=512, maxLostPkt=100)
+Hardware trigger capture started (polling mode, buffer=30)
+[Projector] Trigger:      TRIG_OUT_1
+[Projector] Inverted:     FALSE (Active High)
+[Projector] Rising Edge:  0xFF (255)
+[Projector]  -> Delay:   27.336 microseconds
+[Projector] Falling Edge: 0xBB (187)
+[Projector] Trigger:      TRIG_OUT_1
+[Projector] Inverted:     FALSE (Active High)
+[Projector] Rising Edge:  0xFF (255)
+[Projector]  -> Delay:   27.336 microseconds
+[Projector] Falling Edge: 0xBB (187)
+get frame failed! ErrorCode[-119]
+[status] code=2001 msg=frame acquisition stalled; batch incomplete
+[status] code=1001 msg=online recon started
+bpsStartRecon(Online) ok; waiting for point cloud...
+[cloud#1] handle=1 count=155980 fps=0.00 t=5779028ms bbox X[-187.8,432.8] Y[-539.0,572.1] Z[-135.4,448.7]
+[cloud#2] handle=1 count=155233 fps=1.22 t=5779848ms bbox X[-187.7,433.5] Y[-538.3,573.0] Z[-135.0,448.7]
+[cloud#3] handle=1 count=154571 fps=1.22 t=5780665ms bbox X[-187.8,432.8] Y[-538.2,572.2] Z[-134.3,448.6]
+[cloud#4] handle=1 count=154001 fps=1.19 t=5781506ms bbox X[-187.8,432.5] Y[-538.4,572.2] Z[-135.7,448.7]
+[cloud#5] handle=1 count=153575 fps=1.21 t=5782335ms bbox X[-187.8,432.4] Y[-538.2,570.8] Z[-135.8,448.6]
+[cloud#6] handle=1 count=153147 fps=1.21 t=5783165ms bbox X[-187.8,432.6] Y[-538.4,571.9] Z[-134.4,448.7]
+[cloud#7] handle=1 count=152593 fps=1.21 t=5783993ms bbox X[-187.6,432.8] Y[-538.2,571.8] Z[-133.9,448.6]
+[cloud#8] handle=1 count=152270 fps=1.20 t=5784827ms bbox X[-187.6,433.0] Y[-538.3,573.8] Z[-137.2,448.6]
+[cloud#9] handle=1 count=151966 fps=1.20 t=5785661ms bbox X[-187.4,433.4] Y[-538.4,575.4] Z[-134.0,448.6]
+[cloud#10] handle=1 count=151510 fps=1.19 t=5786501ms bbox X[-187.7,433.0] Y[-538.4,573.2] Z[-134.3,448.6]
+[cloud#11] handle=1 count=151164 fps=1.19 t=5787343ms bbox X[-187.6,433.4] Y[-538.4,574.5] Z[-135.4,448.6]
+[cloud#12] handle=1 count=150996 fps=1.20 t=5788176ms bbox X[-187.4,434.0] Y[-538.3,574.8] Z[-136.5,448.6]
+get frame failed! ErrorCode[-119]
+[status] code=1002 msg=recon stopped
+
+===== summary =====
+mode              : Online
+run duration      : 10040 ms
+cloud callbacks   : 12
+status callbacks  : 3
+last point count  : 150996
+point count range : [150996, 155980]
+last fps (SDK)    : 1.20
+start->first cloud: 2113 ms
+measured fps      : 1.202  (11 intervals over 9148 ms)
+cloud gap min/max : 817.0 / 842.0 ms
+bbox cost in cb   : 0.0 ms (last callback)
+self stopped      : no
+event loop        : processEvents in loop
+===================
+EXIT=-1073740791

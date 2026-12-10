@@ -20,15 +20,18 @@
     <ProjectReference Include="..\..\..\csharp\src\SgrtSdk.Wpf\SgrtSdk.Wpf.csproj" />
   </ItemGroup>
 
-  <!-- 若本机构建目录里已有原生 DLL，构建后一并拷到输出目录，便于直接运行 -->
-  <Target Name="CopyNativeDlls" AfterTargets="Build"
-          Condition="Exists('..\..\..\build\release\BPSSDK.dll')">
-    <ItemGroup>
-      <NativeRuntime Include="..\..\..\build\release\BPSSDK.dll" />
-      <NativeRuntime Include="..\..\..\build\release\RegistrationDLL.dll" />
+  <!-- Keep real and mock runtimes separate; Program.cs selects one before any P/Invoke. -->
+  <Target Name="CopyNativeDlls" AfterTargets="Build">
+    <ItemGroup Condition="Exists('..\..\..\build\mock\BPSSDK.dll')">
+      <MockNative Include="..\..\..\build\mock\BPSSDK.dll" />
+      <MockNative Include="..\..\..\build\mock\Qt6Core.dll" />
     </ItemGroup>
-    <Copy SourceFiles="@(NativeRuntime)" DestinationFolder="$(OutDir)"
-          SkipUnchangedFiles="true" ContinueOnError="true" />
+    <ItemGroup Condition="Exists('..\..\..\build\release\BPSSDK.dll')">
+      <RealNative Include="..\..\..\build\release\BPSSDK.dll" />
+      <RealNative Include="..\..\..\build\release\RegistrationDLL.dll" />
+    </ItemGroup>
+    <Copy SourceFiles="@(MockNative)" DestinationFolder="$(OutDir)native\mock" SkipUnchangedFiles="true" ContinueOnError="true" />
+    <Copy SourceFiles="@(RealNative)" DestinationFolder="$(OutDir)native\real" SkipUnchangedFiles="true" ContinueOnError="true" />
   </Target>
 
 </Project>

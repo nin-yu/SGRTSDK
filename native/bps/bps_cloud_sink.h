@@ -30,7 +30,8 @@ public:
                  /// ok=false 上报空云等可恢复错误。由 bps_c_api.cpp 统一发射
                  /// 状态回调、做 1Hz 限流并判定 3005，本类不直接决策。
                  std::function<void(bool ok, int code, const char* msg)> resultReporter = nullptr,
-                 QObject* parent = nullptr);
+                 QObject* parent = nullptr,
+                 std::function<void(const float*, int, double)> cloudObserver = nullptr);
 
     void consume(PointCloudT::Ptr cloud,
                  const cv::Mat& xyzMap = cv::Mat(),
@@ -57,6 +58,7 @@ private:
 
     /// 结果观察器（会话持有，生命周期长于 sink）
     std::function<void(bool, int, const char*)> m_resultReporter;
+    std::function<void(const float*, int, double)> m_cloudObserver;
 
     std::vector<float>   m_buffer;        ///< 复用缓冲，只在需要时扩容
     std::chrono::steady_clock::time_point m_lastEmitTime{};

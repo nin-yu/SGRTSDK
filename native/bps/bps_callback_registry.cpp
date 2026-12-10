@@ -84,9 +84,12 @@ void BpsCallbackRegistry::emitCloud(BpsHandle h, const float* xyz, int count, do
         std::lock_guard<std::mutex> lock(m_mutex);
         snapshot = m_cloud;
     }
-    // 不持锁调用用户回调
+    // 不持锁调用用户回调；C 回调不得让 C++ 异常越过 ABI 边界。
     for (const auto& e : snapshot) {
-        e.cb(h, xyz, count, fps, e.userData);
+        try {
+            e.cb(h, xyz, count, fps, e.userData);
+        } catch (...) {
+        }
     }
 }
 
@@ -98,7 +101,10 @@ void BpsCallbackRegistry::emitStatus(BpsHandle h, int code, const char* msg)
         snapshot = m_status;
     }
     for (const auto& e : snapshot) {
-        e.cb(h, code, msg ? msg : "", e.userData);
+        try {
+            e.cb(h, code, msg ? msg : "", e.userData);
+        } catch (...) {
+        }
     }
 }
 
@@ -112,7 +118,10 @@ void BpsCallbackRegistry::emitFrame(BpsHandle h, const unsigned char* data,
         snapshot = m_frame;
     }
     for (const auto& e : snapshot) {
-        e.cb(h, data, width, height, step, pixelFormat, fps, e.userData);
+        try {
+            e.cb(h, data, width, height, step, pixelFormat, fps, e.userData);
+        } catch (...) {
+        }
     }
 }
 

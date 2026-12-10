@@ -39,12 +39,30 @@ public:
 
     /// 投影仪枚举（bpsCreate 内 detect 的结果缓存）
     int projectorCount() const { return m_projectorCount; }
+    std::string configuredProjectorSerial() const { return m_cfg.projectorSerialNumber; }
     bool projectorSerial(int index, std::string& out) const;
 
     /// 运行时相机参数（采集运行中也可调用；<=0 表示不设置）
     bool setCameraParams(float exposureUs, float gainDb, std::string& err);
+    bool setCameraTrigger(int source, int activation, int captureMode, std::string& err);
     bool getCameraParams(float* exposureUs, float* gainDb) const;
     bool getResolution(int* width, int* height) const;
+    const BpsDeviceInfo& cameraInfo() const { return m_cameraInfo; }
+    int cameraTriggerSource() const { return m_cameraTriggerSource; }
+    int cameraTriggerActivation() const { return m_cameraTriggerActivation; }
+    int cameraCaptureMode() const { return m_cameraCaptureMode; }
+    void setCameraCaptureMode(int mode) { m_cameraCaptureMode = mode; }
+
+    bool setProjectorLed(int r, int g, int b, std::string& err);
+    bool setProjectorBrightness(int percent, std::string& err);
+    bool getProjectorLed(int* r, int* g, int* b) const;
+    void setProjectorRuntime(int pattern, int exposure, int framePeriod,
+                             int triggerSource, int triggerActivation);
+    int projectorPattern() const { return m_projectorPattern; }
+    int projectorExposure() const { return m_projectorExposure; }
+    int projectorFramePeriod() const { return m_projectorFramePeriod; }
+    int projectorTriggerSource() const { return m_projectorTriggerSource; }
+    int projectorTriggerActivation() const { return m_projectorTriggerActivation; }
 
     /// 运行时投影仪参数：未运行时全部写入 m_cfg（下次 start 生效）；
     /// 运行中仅 LED 立即下发
@@ -77,6 +95,15 @@ private:
     std::string      m_triggerSource;
     int              m_framesPerBatch = 9;
     int              m_projectorCount = 0;
+    BpsDeviceInfo    m_cameraInfo{};
+    int              m_cameraTriggerSource = BPS_TRIG_SOURCE_UNKNOWN;
+    int              m_cameraTriggerActivation = BPS_TRIG_ACTIVATION_FALLING;
+    int              m_cameraCaptureMode = BPS_CAPTURE_MODE_HARDWARE;
+    int              m_projectorPattern = 0;
+    int              m_projectorExposure = 0;
+    int              m_projectorFramePeriod = 0;
+    int              m_projectorTriggerSource = BPS_PROJECTOR_TRIGGER_INTERNAL;
+    int              m_projectorTriggerActivation = BPS_TRIG_ACTIVATION_UNKNOWN;
 
     /// 预览状态与帧回调全部由控制器持有（S1 抽取，行为不变）
     BpsPreviewController m_preview;

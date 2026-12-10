@@ -1,3 +1,4 @@
+using System;
 using System.Runtime.InteropServices;
 
 namespace SgrtSdk.Bps
@@ -82,6 +83,10 @@ namespace SgrtSdk.Bps
 
         public int interfaceType;
 
+        public int connected;
+        public int width;
+        public int height;
+
         public BpsVendor Vendor => (BpsVendor)vendor;
         public BpsInterfaceType InterfaceType => (BpsInterfaceType)interfaceType;
     }
@@ -122,6 +127,17 @@ namespace SgrtSdk.Bps
         /// <summary>LED 电流寄存器值；&lt;=0 表示不设置。</summary>
         public int ledCurrent;
 
+        public uint validFields;
+        public int cameraTriggerSource;
+        public int cameraTriggerActivation;
+        public int cameraCaptureMode;
+        public int projectorTriggerSource;
+        public int projectorTriggerActivation;
+        public int ledCurrentR;
+        public int ledCurrentG;
+        public int ledCurrentB;
+        public int ledBrightnessPercent;
+
         /// <summary>构造一份只填必填项的配置。</summary>
         public static BpsDeviceConfig Create(string cameraSerialNumber, string projectorSerialNumber)
         {
@@ -152,13 +168,48 @@ namespace SgrtSdk.Bps
         public int cloudOutputDecimate;
     }
 
+    /// <summary>一条结构化 SDK 日志。</summary>
+    public sealed class BpsLogEventArgs : EventArgs
+    {
+        internal BpsLogEventArgs(int level, string module, long timestampMs, ulong handle,
+                                 ulong requestId, ulong generation, string operation,
+                                 long elapsedMs, int result, string message)
+        {
+            Level = level;
+            Module = module;
+            TimestampMs = timestampMs;
+            Handle = handle;
+            RequestId = requestId;
+            Generation = generation;
+            Operation = operation;
+            ElapsedMs = elapsedMs;
+            Result = result;
+            Message = message;
+        }
+
+        public int Level { get; }
+        public string Module { get; }
+        public long TimestampMs { get; }
+        public ulong Handle { get; }
+        public ulong RequestId { get; }
+        /// <summary>采集/重建代次；0 表示会话创建等非代次日志。</summary>
+        public ulong Generation { get; }
+        /// <summary>稳定操作名，例如 bpsCaptureOneShot。</summary>
+        public string Operation { get; }
+        public long ElapsedMs { get; }
+        /// <summary>BPS_OK 或负错误码。</summary>
+        public int Result { get; }
+        public string Message { get; }
+    }
+
     /// <summary>一帧重建点云。数组为紧凑 xyz 三元组（mm），已在回调内拷贝。</summary>
     public sealed class BpsCloudEventArgs
     {
-        internal BpsCloudEventArgs(float[] points, double fps)
+        internal BpsCloudEventArgs(float[] points, double fps, long sequence = 0)
         {
             Points = points;
             Fps = fps;
+            Sequence = sequence;
         }
 
         /// <summary>紧凑 xyz 三元组：x0,y0,z0,x1,y1,z1,...（单位 mm）。</summary>
@@ -169,6 +220,7 @@ namespace SgrtSdk.Bps
 
         /// <summary>当前重建帧率（滚动统计）。</summary>
         public double Fps { get; }
+        public long Sequence { get; }
     }
 
     /// <summary>设备/重建状态回调。</summary>
@@ -190,9 +242,212 @@ namespace SgrtSdk.Bps
     /// <summary>投影仪播放状态（bpsGetProjectorState 返回值）。</summary>
     public enum BpsProjectorState
     {
+        QueryFailed = -1,
         Stop = 0,
-        Pause = 1,
+        Playing = 1,
         Run = 2
+    }
+
+    public enum BpsTriggerSource
+    {
+        Unknown = 0,
+        Software = 1,
+        Line0 = 2,
+        Line1 = 3,
+        Line2 = 4,
+        Line3 = 5
+    }
+
+    public enum BpsTriggerActivation
+    {
+        Unknown = 0,
+        Rising = 1,
+        Falling = 2,
+        Both = 3
+    }
+
+    public enum BpsCaptureMode
+    {
+        Continuous = 0,
+        Software = 1,
+        Hardware = 2
+    }
+
+    public enum BpsProjectorTrigger
+    {
+        Internal = 0,
+        External = 1
+    }
+
+    public static class BpsConfigFields
+    {
+        public const uint CameraTriggerSource = 1u << 0;
+        public const uint CameraTriggerActivation = 1u << 1;
+        public const uint CameraCaptureMode = 1u << 2;
+        public const uint ProjectorTriggerSource = 1u << 3;
+        public const uint ProjectorTriggerActivation = 1u << 4;
+        public const uint LedR = 1u << 5;
+        public const uint LedG = 1u << 6;
+        public const uint LedB = 1u << 7;
+        public const uint LedBrightness = 1u << 8;
+    }
+
+    public static class BpsCameraFields
+    {
+        public const uint Exposure = 1u << 0;
+        public const uint Gain = 1u << 1;
+        public const uint TriggerSource = 1u << 2;
+        public const uint TriggerActivation = 1u << 3;
+        public const uint CaptureMode = 1u << 4;
+        public const uint Resolution = 1u << 5;
+        public const uint PixelFormat = 1u << 6;
+        public const uint FrameRate = 1u << 7;
+        public const uint Roi = 1u << 8;
+        public const uint Binning = 1u << 9;
+        public const uint TriggerDelay = 1u << 10;
+        public const uint PacketSize = 1u << 11;
+        public const uint FrameTimeout = 1u << 12;
+        public const uint HardwareReadback = 1u << 31;
+    }
+
+    public static class BpsProjectorFields
+    {
+        public const uint LedR = 1u << 0;
+        public const uint LedG = 1u << 1;
+        public const uint LedB = 1u << 2;
+        public const uint Brightness = 1u << 3;
+        public const uint Pattern = 1u << 4;
+        public const uint Exposure = 1u << 5;
+        public const uint FramePeriod = 1u << 6;
+        public const uint TriggerSource = 1u << 7;
+        public const uint TriggerActivation = 1u << 8;
+        public const uint HardwareReadback = 1u << 31;
+    }
+
+    public static class BpsErrors
+    {
+        public const int InvalidArgument = -1;
+        public const int InvalidHandle = -2;
+        public const int Unsupported = -3;
+        public const int Busy = -4;
+        public const int Timeout = -5;
+        public const int Cancelled = -6;
+        public const int Device = -7;
+        public const int Recon = -8;
+        public const int Calibration = -9;
+        public const int Internal = -10;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct BpsCameraParams
+    {
+        public uint structSize;
+        public uint validFields;
+        public uint appliedFields;
+        public uint capabilities;
+        public float exposureUs;
+        public float gainDb;
+        public int triggerSource;
+        public int triggerActivation;
+        public int captureMode;
+        public int width;
+        public int height;
+        public int pixelFormat;
+        public double frameRate;
+        public int roiX;
+        public int roiY;
+        public int roiWidth;
+        public int roiHeight;
+        public int binning;
+        public double triggerDelayUs;
+        public int packetSize;
+        public int frameTimeoutMs;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct BpsProjectorParams
+    {
+        public uint structSize;
+        public uint validFields;
+        public uint appliedFields;
+        public uint capabilities;
+        [MarshalAs(UnmanagedType.ByValArray, SizeConst = 3)] public int[] ledCurrent;
+        public int ledBrightnessPercent;
+        public int patternIndex;
+        public int exposureUs;
+        public int framePeriodUs;
+        public int triggerSource;
+        public int triggerActivation;
+        public int playbackState;
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Ansi)]
+    public struct BpsDeviceSnapshot
+    {
+        public uint structSize;
+        public BpsDeviceInfo camera;
+        public BpsProjectorInfo projector;
+        public int cameraWidth;
+        public int cameraHeight;
+        public int cameraTriggerSource;
+        public int cameraTriggerActivation;
+        public int projectorTriggerSource;
+        public int projectorTriggerActivation;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 512)] public string calibrationPath;
+        public long calibrationMtimeMs;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 64)] public string calibrationSerialNumber;
+        public uint capabilities;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct BpsCloudBuffer
+    {
+        public uint structSize;
+        public IntPtr xyz;
+        public int capacity;
+        public int count;
+        public double fps;
+        public long sequence;
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Ansi)]
+    public struct BpsErrorInfo
+    {
+        public int code;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string module;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 256)] public string context;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 64)] public string device;
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Ansi)]
+    public struct BpsHealthStatus
+    {
+        public uint structSize;
+        public int deviceOpen;
+        public int projectorReady;
+        public int eventLoopOk;
+        public int calibrationLoaded;
+        public int reconRunning;
+        public int previewing;
+        public int projectorState;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 256)] public string message;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct BpsStatsSnapshot
+    {
+        public uint structSize;
+        public double fps;
+        public int pointCount;
+        public int projectorState;
+        public int reconRunning;
+        public int previewing;
+        public long batches;
+        public long droppedBatches;
+        public long latestSequence;
+        public double lastBatchIntervalMs;
+        public double lastCloudLatencyMs;
+        public double lastCaptureMs;
     }
 
     /// <summary>预览帧像素格式（与 bps_c_api.h 的 BPS_PIXEL_* 同值）。</summary>

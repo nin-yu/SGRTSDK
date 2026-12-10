@@ -18,12 +18,16 @@
 #include <QElapsedTimer>
 #include <QThread>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <fstream>
+#include <stdexcept>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace {
@@ -45,9 +49,13 @@ std::atomic<int>       g_maxPoints{0};
 // 1.1.0 四子命令：预览帧 / 状态分段计数
 std::atomic<int>       g_frameCount{0};        // BpsFrameCallback 次数
 std::atomic<double>    g_frameFps{0.0};        // 预览帧回调携带的 fps
-std::atomic<int>       g_errorStatusCount{0};  // code >= BPS_ERR_DEVICE(3001)
+std::atomic<int>       g_errorStatusCount{0};  // code >= BPS_EVENT_ERROR_DEVICE(3001)
 std::atomic<int>       g_warnStatusCount{0};   // 2001..2999
 std::atomic<int>       g_oneshotDoneCount{0};  // code == BPS_STATUS_ONESHOT_DONE(1006)
+std::atomic<int>       g_matrixLogCount{0};
+std::atomic<int>       g_matrixBadLogs{0};
+std::atomic<int>       g_matrixRequestLogs{0};
+std::atomic<uint64_t>  g_matrixCancelRequest{0};
 
 void resetCounters()
 {
@@ -131,11 +139,16 @@ void onCloud(BpsHandle h, const float* xyz, int count, double fps, void* /*userD
     std::fflush(stdout);
 }
 
+void onThrowingCloud(BpsHandle, const float*, int, double, void*)
+{
+    throw std::runtime_error("intentional callback exception");
+}
+
 void onStatus(BpsHandle /*h*/, int code, const char* msg, void* /*userData*/)
 {
     g_statusCount.fetch_add(1);
     // 分段计数：>=3001 为错误，2001..2999 为警告，供 --pause 判定错误码是否刷屏
-    if (code >= BPS_ERR_DEVICE) {
+    if (code >= BPS_EVENT_ERROR_DEVICE) {
         g_errorStatusCount.fetch_add(1);
     } else if (code >= BPS_WARN_BATCH_DROPPED) {
         g_warnStatusCount.fetch_add(1);
@@ -173,6 +186,11 @@ void printUsage(const char* exe)
         "  --pause           : ONLINE 3s -> bpsPauseRecon 5s -> bpsResumeRecon -> 3s report\n"
         "  --oneshot         : BPS_MODE_ONESHOT -> wait 1006 -> verify -> bpsStopRecon -> preview\n"
         "  --stats           : periodically print bpsGetStats fps/pointCount/batches + projector state\n"
+        "  --matrix          : run deterministic mock matrix; stdout is a JSON array\n"
+        "  --format FORMAT  : matrix/health output: json (default for matrix) or csv\n"
+        "  --matrix-no-qt    : same matrix without constructing QCoreApplication\n"
+        "  --mock            : use MOCK-NORMAL/MOCK-PROJECTOR when positional args are omitted\n"
+        "  --health          : cached device/calibration/event loop, preview, OneShot, final state\n"
         "  --qt-only         : create QCoreApplication then exit (diagnostic)\n"
         "  --leak-app        : leak QCoreApplication so DLL statics die first (diagnostic)\n"
         "\n"
@@ -305,14 +323,14 @@ int runPreviewSub(const BpsDeviceConfig& cfg, const std::string& calibXml,
         }
     }
 
-    // 门禁：重建中 bpsStartPreview 必须返回 -2（预览与硬触发重建互斥）
+    // 门禁：重建中 bpsStartPreview 必须返回 BPS_ERR_BUSY（预览与硬触发重建互斥）
     if (rc == 0) {
         if (bpsStartRecon(h, BPS_MODE_ONLINE) == 0) {
             // 让 ONLINE worker 稳定进入循环，避免 pipeline->stop() 与线程启动竞态
             pollLoop(h, 600, false, [] { return false; });
             const int prc = bpsStartPreview(h);
-            std::printf("[preview] bpsStartPreview during recon rc=%d (expect -2)\n", prc);
-            if (prc != -2) {
+            std::printf("[preview] bpsStartPreview during recon rc=%d (expect %d)\n", prc, BPS_ERR_BUSY);
+            if (prc != BPS_ERR_BUSY) {
                 std::printf("[FAIL] preview/recon mutual exclusion broken\n");
                 rc = 1;
             }
@@ -459,18 +477,670 @@ int runStatsSub(const BpsDeviceConfig& cfg, const std::string& calibXml)
     return finishSub("stats", h, rc);
 }
 
+struct MatrixResult {
+    std::string test;
+    std::string expected;
+    std::string actual;
+    long long elapsedMs = 0;
+    std::string result;
+    int rc = BPS_OK;
+    std::string detail;
+};
+
+std::string jsonString(const std::string& value)
+{
+    std::string out = "\"";
+    for (unsigned char c : value) {
+        switch (c) {
+        case '"': out += "\\\""; break;
+        case '\\': out += "\\\\"; break;
+        case '\n': out += "\\n"; break;
+        case '\r': out += "\\r"; break;
+        case '\t': out += "\\t"; break;
+        default:
+            if (c < 0x20) {
+                char buf[7];
+                std::snprintf(buf, sizeof(buf), "\\u%04x", c);
+                out += buf;
+            } else {
+                out += static_cast<char>(c);
+            }
+        }
+    }
+    return out + "\"";
+}
+
+std::string csvString(const std::string& value)
+{
+    std::string out = "\"";
+    for (char c : value) {
+        if (c == '"') out += "\"\"";
+        else out += c;
+    }
+    return out + "\"";
+}
+
+void writeResults(const std::vector<MatrixResult>& rows, const std::string& format)
+{
+    if (format == "csv") {
+        std::printf("test,expected,actual,elapsedMs,result,rc,detail\n");
+        for (const auto& row : rows) {
+            std::printf("%s,%s,%s,%lld,%s,%d,%s\n", csvString(row.test).c_str(),
+                        csvString(row.expected).c_str(), csvString(row.actual).c_str(),
+                        row.elapsedMs, csvString(row.result).c_str(), row.rc,
+                        csvString(row.detail).c_str());
+        }
+        return;
+    }
+    std::printf("[\n");
+    for (size_t i = 0; i < rows.size(); ++i) {
+        const auto& row = rows[i];
+        std::printf("%s  {\"test\":%s,\"expected\":%s,\"actual\":%s,"
+                    "\"elapsedMs\":%lld,\"result\":%s,\"rc\":%d,\"detail\":%s}",
+                    i == 0 ? "" : ",\n", jsonString(row.test).c_str(),
+                    jsonString(row.expected).c_str(), jsonString(row.actual).c_str(),
+                    row.elapsedMs, jsonString(row.result).c_str(), row.rc,
+                    jsonString(row.detail).c_str());
+    }
+    std::printf("\n]\n");
+}
+
+int runMockMatrix(bool expectEventLoop, const std::string& format)
+{
+    int failures = 0;
+    std::vector<MatrixResult> rows;
+    auto report = [&](const char* name, const std::string& expected,
+                      const std::string& actual, int rc, long long elapsedMs,
+                      const std::string& detail = "") {
+        const bool ok = expected == actual;
+        if (!ok) ++failures;
+        rows.push_back({name, expected, actual, elapsedMs, ok ? "PASS" : "FAIL", rc, detail});
+    };
+    report("abi-version", std::to_string(BPS_ABI_VERSION), std::to_string(bps_abi_version()), bps_abi_version(), 0);
+    BpsDeviceInfo infos[16]{};
+    int written = 0;
+    const int enumRc = bpsEnumerateCameras(infos, 16, &written);
+    report("enumerate", "9", std::to_string(written), enumRc, 0);
+    BpsProjectorInfo projectors[4]{};
+    int projectorWritten = 0;
+    const int projectorEnumRc = bpsEnumerateProjectors(projectors, 4, &projectorWritten);
+    report("enumerate-projectors", "1/MOCK-PROJECTOR",
+           std::to_string(projectorWritten) + "/" + projectors[0].serialNumber,
+           projectorEnumRc, 0);
+
+    BpsHealthStatus health{};
+    health.structSize = sizeof(health);
+    const int handleRc = bpsGetHealthStatus(BPS_INVALID_HANDLE, &health);
+    report("invalid-handle", std::to_string(BPS_ERR_INVALID_HANDLE), std::to_string(handleRc), handleRc, 0);
+    const int eventLoop = bpsCheckEventLoop();
+    report("event-loop", std::to_string(expectEventLoop ? 1 : 0), std::to_string(eventLoop), eventLoop, 0);
+
+    g_matrixLogCount.store(0);
+    g_matrixBadLogs.store(0);
+    g_matrixRequestLogs.store(0);
+    auto logCallback = [](int level, const char* module, int64_t timestampMs, BpsHandle h,
+                          uint64_t requestId, uint64_t generation, const char* operation,
+                          int64_t elapsedMs, int result, const char* message, void*) {
+        g_matrixLogCount.fetch_add(1);
+        const bool validRequest = requestId == 0 || (generation > 0 && operation && operation[0]
+            && elapsedMs >= 0 && (result == BPS_OK || (result < 0 && result >= BPS_ERR_INTERNAL)));
+        if (requestId != 0) g_matrixRequestLogs.fetch_add(1);
+        if (operation && std::strcmp(operation, "bpsCancelPending") == 0) {
+            g_matrixCancelRequest.store(requestId);
+        }
+        if (level < 0 || level > 4 || !module || !message || !message[0]
+            || timestampMs <= 0 || h == BPS_INVALID_HANDLE || !validRequest) {
+            g_matrixBadLogs.fetch_add(1);
+        }
+    };
+    const int logRc = bpsSetLogCallback(logCallback, nullptr);
+
+    const char* scenarios[] = {"MOCK-NORMAL", "MOCK-DELAY", "MOCK-EMPTY", "MOCK-TIMEOUT",
+                               "MOCK-DISCONNECT", "MOCK-1006-EMPTY", "MOCK-CANCEL", "MOCK-EXIT-RACE",
+                               "MOCK-SKIP-RETRY"};
+    const int expected[] = {BPS_OK, BPS_OK, BPS_ERR_RECON, BPS_ERR_TIMEOUT,
+                            BPS_ERR_DEVICE, BPS_ERR_RECON, BPS_ERR_CANCELLED, BPS_OK, BPS_OK};
+    int successCount = 0, emptyCount = 0, timeoutCount = 0, cancelCount = 0, deviceCount = 0;
+    for (int s = 0; s < 9; ++s) {
+        std::atomic<int> oneshotDone{0};
+        int statusSubscription = -1;
+        int throwingSubscription = -1;
+        BpsDeviceConfig cfg{};
+        std::snprintf(cfg.cameraSerialNumber, sizeof(cfg.cameraSerialNumber), "%s", scenarios[s]);
+        std::snprintf(cfg.projectorSerialNumber, sizeof(cfg.projectorSerialNumber), "MOCK-PROJECTOR");
+        const long long start = steadyMs();
+        BpsHandle h = bpsCreate(&cfg);
+        int rc = h == BPS_INVALID_HANDLE ? BPS_ERR_DEVICE : BPS_OK;
+        if (h != BPS_INVALID_HANDLE) {
+            rc = bpsLoadCalibration(h, "mock-calibration.xml", 1.0);
+            if (rc == BPS_OK && s == 8) {
+                auto statusCallback = [](BpsHandle, int code, const char*, void* userData) {
+                    if (code == BPS_STATUS_ONESHOT_DONE) {
+                        static_cast<std::atomic<int>*>(userData)->fetch_add(1);
+                    }
+                };
+                statusSubscription = bpsRegisterStatusCallback(h, statusCallback, &oneshotDone);
+            }
+            if (rc == BPS_OK && s == 0) {
+                throwingSubscription = bpsRegisterCloudCallback(h, onThrowingCloud, nullptr);
+            }
+            if (rc == BPS_OK) {
+                BpsCameraParams cp{};
+                cp.structSize = sizeof(cp);
+                cp.validFields = BPS_CAMERA_FIELD_EXPOSURE;
+                cp.exposureUs = 12000.0f;
+                rc = bpsSetCameraParamsV2(h, &cp);
+                if (rc == BPS_OK) {
+                    cp.validFields = 0;
+                    rc = bpsGetCameraParamsV2(h, &cp);
+                    if (rc == BPS_OK && cp.exposureUs != 12000.0f) rc = BPS_ERR_INTERNAL;
+                }
+                std::vector<float> xyz(4096 * 3);
+                BpsCloudBuffer cloud{};
+                cloud.structSize = sizeof(cloud);
+                cloud.xyz = xyz.data();
+                cloud.capacity = 4096;
+                if (rc == BPS_OK && s == 6) {
+                    std::thread canceller([h] {
+                        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+                        bpsCancelPending(h);
+                    });
+                    rc = bpsCaptureOneShot(h, BPS_MODE_ONESHOT_SKIP_FIRST, 1500, &cloud);
+                    canceller.join();
+                } else if (rc == BPS_OK) {
+                    rc = bpsCaptureOneShot(h, BPS_MODE_ONESHOT_SKIP_FIRST, 1500, &cloud);
+                }
+                if (rc == BPS_OK && cloud.count <= 0) rc = BPS_ERR_RECON;
+                if (rc == BPS_OK && s == 8 && oneshotDone.load() < 2) rc = BPS_ERR_INTERNAL;
+                if (rc == BPS_OK && s == 0) {
+                    report("callback-exception-isolated", "captured",
+                           throwingSubscription > 0 ? "captured" : "not-registered", rc, 0);
+                    g_matrixCancelRequest.store(UINT64_MAX);
+                    const int cancelRc = bpsCancelPending(h);
+                    report("request-id-reset", "0/0", std::to_string(cancelRc) + "/"
+                           + std::to_string(g_matrixCancelRequest.load()), cancelRc, 0);
+                }
+            }
+            if (statusSubscription >= 0) bpsUnregisterStatusCallback(h, statusSubscription);
+            if (throwingSubscription >= 0) bpsUnregisterCloudCallback(h, throwingSubscription);
+            bpsDestroy(h);
+        }
+        if (rc == BPS_OK) ++successCount;
+        else if (rc == BPS_ERR_RECON) ++emptyCount;
+        else if (rc == BPS_ERR_TIMEOUT) ++timeoutCount;
+        else if (rc == BPS_ERR_CANCELLED) ++cancelCount;
+        else if (rc == BPS_ERR_DEVICE) ++deviceCount;
+        report(scenarios[s], std::to_string(expected[s]), std::to_string(rc), rc, steadyMs() - start);
+    }
+
+    BpsDeviceConfig raceCfg{};
+    std::snprintf(raceCfg.cameraSerialNumber, sizeof(raceCfg.cameraSerialNumber), "MOCK-EXIT-RACE");
+    std::snprintf(raceCfg.projectorSerialNumber, sizeof(raceCfg.projectorSerialNumber), "MOCK-PROJECTOR");
+    BpsHandle raceHandle = bpsCreate(&raceCfg);
+    int raceRc = BPS_ERR_DEVICE;
+    if (raceHandle != BPS_INVALID_HANDLE) {
+        raceRc = bpsLoadCalibration(raceHandle, "mock-calibration.xml", 1.0);
+        std::vector<float> xyz(4096 * 3);
+        BpsCloudBuffer cloud{};
+        cloud.structSize = sizeof(cloud);
+        cloud.xyz = xyz.data();
+        cloud.capacity = 4096;
+        std::thread destroyer([raceHandle] {
+            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+            bpsDestroy(raceHandle);
+        });
+        if (raceRc == BPS_OK) {
+            raceRc = bpsCaptureOneShot(raceHandle, BPS_MODE_ONESHOT, 300, &cloud);
+        }
+        destroyer.join();
+        const bool raceOk = raceRc == BPS_OK || raceRc == BPS_ERR_INVALID_HANDLE
+            || raceRc == BPS_ERR_DEVICE || raceRc == BPS_ERR_TIMEOUT;
+        report("destroy-capture-race", "accepted", raceOk ? "accepted" : std::to_string(raceRc), raceRc, 0);
+    } else {
+        report("destroy-capture-race", "valid-handle", "invalid-handle", raceRc, 0);
+    }
+
+    BpsDeviceConfig cfg{};
+    std::snprintf(cfg.cameraSerialNumber, sizeof(cfg.cameraSerialNumber), "MOCK-NORMAL");
+    std::snprintf(cfg.projectorSerialNumber, sizeof(cfg.projectorSerialNumber), "MOCK-PROJECTOR");
+    BpsHandle h = bpsCreate(&cfg);
+    int busyRc = BPS_ERR_DEVICE;
+    if (h != BPS_INVALID_HANDLE) {
+        busyRc = bpsLoadCalibration(h, "mock-calibration.xml", 1.0);
+        if (busyRc == BPS_OK) {
+            const int activeProjectorEnumRc = bpsEnumerateProjectors(nullptr, 0, nullptr);
+            report("enumerate-projectors-busy", std::to_string(BPS_ERR_BUSY),
+                   std::to_string(activeProjectorEnumRc), activeProjectorEnumRc, 0);
+
+            const char* mismatchPath = "mock-calibration-mismatch.xml";
+            bool mismatchFileOk = false;
+            {
+                std::ofstream file(mismatchPath, std::ios::trunc);
+                file << "<calibration><cameraSN>MOCK-OTHER</cameraSN></calibration>";
+                mismatchFileOk = file.good();
+            }
+            const int mismatchRc = mismatchFileOk
+                ? bpsLoadCalibration(h, mismatchPath, 1.0) : BPS_ERR_INTERNAL;
+            BpsDeviceSnapshot mismatchSnapshot{};
+            mismatchSnapshot.structSize = sizeof(mismatchSnapshot);
+            const int mismatchSnapshotRc = bpsGetDeviceInfo(h, &mismatchSnapshot);
+            const bool calibrationUnchanged = mismatchSnapshotRc == BPS_OK
+                && std::strcmp(mismatchSnapshot.calibrationSerialNumber, "MOCK-NORMAL") == 0;
+            report("calibration-sn-mismatch", std::to_string(BPS_ERR_CALIBRATION) + "/MOCK-NORMAL",
+                   std::to_string(mismatchRc) + "/"
+                   + (calibrationUnchanged ? mismatchSnapshot.calibrationSerialNumber : "changed"),
+                   mismatchRc, 0);
+            std::remove(mismatchPath);
+
+            const float exposures[] = {1000.0f, 5000.0f, 20000.0f};
+            bool exposureOk = true;
+            for (float exposure : exposures) {
+                BpsCameraParams cp{};
+                cp.structSize = sizeof(cp);
+                cp.validFields = BPS_CAMERA_FIELD_EXPOSURE;
+                cp.exposureUs = exposure;
+                if (bpsSetCameraParamsV2(h, &cp) != BPS_OK) exposureOk = false;
+                cp.validFields = 0;
+                if (bpsGetCameraParamsV2(h, &cp) != BPS_OK || cp.exposureUs != exposure
+                    || (cp.appliedFields & BPS_CAMERA_FIELD_EXPOSURE) == 0) exposureOk = false;
+            }
+            report("camera-exposure-steps", "0", std::to_string(exposureOk ? BPS_OK : BPS_ERR_INTERNAL), exposureOk ? BPS_OK : BPS_ERR_INTERNAL, 0);
+
+            const float gains[] = {0.5f, 2.0f, 6.0f};
+            bool gainOk = true;
+            for (float gain : gains) {
+                BpsCameraParams cp{};
+                cp.structSize = sizeof(cp);
+                cp.validFields = BPS_CAMERA_FIELD_GAIN;
+                cp.gainDb = gain;
+                if (bpsSetCameraParamsV2(h, &cp) != BPS_OK) gainOk = false;
+                cp.validFields = 0;
+                if (bpsGetCameraParamsV2(h, &cp) != BPS_OK || cp.gainDb != gain) gainOk = false;
+            }
+            report("camera-gain-steps", "0", std::to_string(gainOk ? BPS_OK : BPS_ERR_INTERNAL), gainOk ? BPS_OK : BPS_ERR_INTERNAL, 0);
+
+            BpsCameraParams cp{};
+            cp.structSize = sizeof(cp);
+            cp.validFields = BPS_CAMERA_FIELD_TRIGGER_SOURCE | BPS_CAMERA_FIELD_TRIGGER_ACTIVATION
+                | BPS_CAMERA_FIELD_CAPTURE_MODE;
+            cp.triggerSource = BPS_TRIG_SOURCE_LINE2;
+            cp.triggerActivation = BPS_TRIG_ACTIVATION_RISING;
+            cp.captureMode = BPS_CAPTURE_MODE_HARDWARE;
+            int triggerRc = bpsSetCameraParamsV2(h, &cp);
+            cp.validFields = 0;
+            if (triggerRc == BPS_OK) triggerRc = bpsGetCameraParamsV2(h, &cp);
+            report("camera-trigger-stopped", "0/" + std::to_string(BPS_TRIG_SOURCE_LINE2)
+                   + "/" + std::to_string(BPS_TRIG_ACTIVATION_RISING),
+                   std::to_string(triggerRc) + "/" + std::to_string(cp.triggerSource) + "/" + std::to_string(cp.triggerActivation),
+                   triggerRc, 0);
+
+            cp.structSize = sizeof(cp);
+            cp.validFields = BPS_CAMERA_FIELD_EXPOSURE;
+            cp.exposureUs = 0.0f;
+            const int invalidExposureRc = bpsSetCameraParamsV2(h, &cp);
+            report("camera-invalid-exposure", std::to_string(BPS_ERR_INVALID_ARGUMENT), std::to_string(invalidExposureRc), invalidExposureRc, 0);
+            cp.validFields = BPS_CAMERA_FIELD_TRIGGER_ACTIVATION;
+            cp.triggerActivation = BPS_TRIG_ACTIVATION_BOTH;
+            const int bothEdgeRc = bpsSetCameraParamsV2(h, &cp);
+            report("camera-both-edge-unsupported", std::to_string(BPS_ERR_UNSUPPORTED), std::to_string(bothEdgeRc), bothEdgeRc, 0);
+            cp.validFields = BPS_CAMERA_FIELD_ROI;
+            const int roiRc = bpsSetCameraParamsV2(h, &cp);
+            report("camera-roi-unsupported", std::to_string(BPS_ERR_UNSUPPORTED), std::to_string(roiRc), roiRc, 0);
+
+            const int ledValues[] = {0, 64, 255};
+            bool ledOk = true;
+            for (int value : ledValues) {
+                BpsProjectorParams pp{};
+                pp.structSize = sizeof(pp);
+                pp.validFields = BPS_PROJECTOR_FIELD_LED_R | BPS_PROJECTOR_FIELD_LED_G
+                    | BPS_PROJECTOR_FIELD_LED_B;
+                pp.ledCurrent[0] = pp.ledCurrent[1] = pp.ledCurrent[2] = value;
+                if (bpsSetProjectorParamsV2(h, &pp) != BPS_OK) ledOk = false;
+                pp.validFields = 0;
+                if (bpsGetProjectorParamsV2(h, &pp) != BPS_OK
+                    || pp.ledCurrent[0] != value || pp.ledCurrent[1] != value
+                    || pp.ledCurrent[2] != value) ledOk = false;
+            }
+            report("projector-led-steps", "0", std::to_string(ledOk ? BPS_OK : BPS_ERR_INTERNAL), ledOk ? BPS_OK : BPS_ERR_INTERNAL, 0);
+
+            BpsProjectorParams pp{};
+            pp.structSize = sizeof(pp);
+            pp.validFields = BPS_PROJECTOR_FIELD_BRIGHTNESS;
+            pp.ledBrightnessPercent = 101;
+            const int invalidBrightnessRc = bpsSetProjectorParamsV2(h, &pp);
+            report("projector-invalid-brightness", std::to_string(BPS_ERR_INVALID_ARGUMENT), std::to_string(invalidBrightnessRc), invalidBrightnessRc, 0);
+            pp.validFields = BPS_PROJECTOR_FIELD_LED_R;
+            pp.ledCurrent[0] = 256;
+            const int invalidLedRc = bpsSetProjectorParamsV2(h, &pp);
+            report("projector-invalid-led", std::to_string(BPS_ERR_INVALID_ARGUMENT), std::to_string(invalidLedRc), invalidLedRc, 0);
+            pp.validFields = BPS_PROJECTOR_FIELD_FRAME_PERIOD;
+            pp.framePeriodUs = 40000;
+            const int framePeriodRc = bpsSetProjectorParamsV2(h, &pp);
+            report("projector-frame-period-unsupported", std::to_string(BPS_ERR_UNSUPPORTED), std::to_string(framePeriodRc), framePeriodRc, 0);
+            const std::string errorText = bpsGetLastError(h);
+            report("error-text-format", "prefixed", errorText.rfind("BPS: bpsSetProjectorParamsV2", 0) == 0
+                   ? "prefixed" : "unprefixed", framePeriodRc, 0);
+
+            BpsErrorInfo currentError{};
+            BpsErrorInfo otherThreadError{};
+            bpsGetLastErrorInfo(h, &currentError);
+            std::thread errorReader([h, &otherThreadError] {
+                bpsGetLastErrorInfo(h, &otherThreadError);
+            });
+            errorReader.join();
+            const bool errorIsolationOk = currentError.code == BPS_ERR_UNSUPPORTED
+                && std::strcmp(currentError.device, "MOCK-NORMAL") == 0
+                && otherThreadError.code == BPS_OK && otherThreadError.context[0] == '\0'
+                && std::strcmp(otherThreadError.device, "MOCK-NORMAL") == 0;
+            report("error-thread-local", "-3/MOCK-NORMAL/0/empty",
+                   std::to_string(currentError.code) + "/" + currentError.device + "/"
+                   + std::to_string(otherThreadError.code) + "/"
+                   + (otherThreadError.context[0] ? otherThreadError.context : "empty"),
+                   errorIsolationOk ? BPS_OK : BPS_ERR_INTERNAL, 0);
+
+            busyRc = bpsStartRecon(h, BPS_MODE_ONLINE);
+            if (busyRc == BPS_OK) {
+                cp.structSize = sizeof(cp);
+                cp.validFields = BPS_CAMERA_FIELD_TRIGGER_SOURCE;
+                cp.triggerSource = BPS_TRIG_SOURCE_LINE0;
+                busyRc = bpsSetCameraParamsV2(h, &cp);
+                if (busyRc == BPS_ERR_BUSY && bpsPauseRecon(h) == BPS_OK) {
+                    pp.structSize = sizeof(pp);
+                    pp.validFields = BPS_PROJECTOR_FIELD_PATTERN;
+                    pp.patternIndex = 7;
+                    busyRc = bpsSetProjectorParamsV2(h, &pp);
+                }
+                bpsStopRecon(h);
+            }
+        }
+        bpsDestroy(h);
+    }
+    report("running-paused-runtime-busy", std::to_string(BPS_ERR_BUSY), std::to_string(busyRc), busyRc, 0);
+
+    // Generation regression: the first delayed worker must time out; its late result
+    // must not satisfy the next request or advance the new request's sequence.
+    std::snprintf(cfg.cameraSerialNumber, sizeof(cfg.cameraSerialNumber), "MOCK-DELAY");
+    BpsHandle lateHandle = bpsCreate(&cfg);
+    int lateFirstRc = BPS_ERR_DEVICE, lateSecondRc = BPS_ERR_DEVICE;
+    long long lateSequence = -1, lateElapsed = 0;
+    if (lateHandle != BPS_INVALID_HANDLE) {
+        lateFirstRc = bpsLoadCalibration(lateHandle, "mock-calibration.xml", 1.0);
+        std::vector<float> xyz(4096 * 3);
+        BpsCloudBuffer cloud{};
+        cloud.structSize = sizeof(cloud);
+        cloud.xyz = xyz.data();
+        cloud.capacity = 4096;
+        if (lateFirstRc == BPS_OK) {
+            lateFirstRc = bpsCaptureOneShot(lateHandle, BPS_MODE_ONESHOT, 10, &cloud);
+        }
+        const long long lateStart = steadyMs();
+        if (lateFirstRc == BPS_ERR_TIMEOUT) {
+            lateSecondRc = bpsCaptureOneShot(lateHandle, BPS_MODE_ONESHOT_SKIP_FIRST, 1500, &cloud);
+            lateSequence = cloud.sequence;
+        }
+        lateElapsed = steadyMs() - lateStart;
+        bpsDestroy(lateHandle);
+    }
+    report("generation-late-result-rejected", "-5/0/1",
+           std::to_string(lateFirstRc) + "/" + std::to_string(lateSecondRc) + "/" + std::to_string(lateSequence),
+           lateSecondRc, lateElapsed);
+
+    std::snprintf(cfg.cameraSerialNumber, sizeof(cfg.cameraSerialNumber), "MOCK-NORMAL");
+    h = bpsCreate(&cfg);
+    std::vector<double> latencyMs;
+    bool latencyOk = h != BPS_INVALID_HANDLE;
+    int statsRc = BPS_ERR_DEVICE;
+    BpsStatsSnapshot stats{};
+    if (h != BPS_INVALID_HANDLE) {
+        latencyOk = bpsLoadCalibration(h, "mock-calibration.xml", 1.0) == BPS_OK;
+        std::vector<float> xyz(4096 * 3);
+        BpsCloudBuffer cloud{};
+        cloud.structSize = sizeof(cloud);
+        cloud.xyz = xyz.data();
+        cloud.capacity = 4096;
+        for (int i = 0; latencyOk && i < 12; ++i) {
+            const long long start = steadyMs();
+            const int rc = bpsCaptureOneShot(h, BPS_MODE_ONESHOT_SKIP_FIRST, 1500, &cloud);
+            latencyMs.push_back(static_cast<double>(steadyMs() - start));
+            if (rc != BPS_OK || cloud.count <= 0) latencyOk = false;
+        }
+        stats.structSize = sizeof(stats);
+        statsRc = bpsGetStatsV2(h, &stats);
+        bpsDestroy(h);
+    }
+    const bool statsOk = statsRc == BPS_OK && stats.batches >= 12 && stats.pointCount > 0
+        && stats.latestSequence >= 12 && stats.projectorState == BPS_PROJECTOR_STATE_STOPPED
+        && stats.reconRunning == 0 && stats.previewing == 0
+        && stats.lastBatchIntervalMs >= 0.0 && stats.lastCloudLatencyMs >= 0.0
+        && stats.lastCaptureMs >= 0.0;
+    report("stats-v2", "valid", statsOk ? "valid" : "invalid",
+           statsOk ? BPS_OK : BPS_ERR_INTERNAL, 0,
+           "batches=" + std::to_string(stats.batches) + ";points="
+           + std::to_string(stats.pointCount) + ";sequence="
+           + std::to_string(stats.latestSequence) + ";projector="
+           + std::to_string(stats.projectorState) + ";running="
+           + std::to_string(stats.reconRunning) + ";preview="
+           + std::to_string(stats.previewing) + ";batchIntervalMs="
+           + std::to_string(stats.lastBatchIntervalMs) + ";cloudLatencyMs="
+           + std::to_string(stats.lastCloudLatencyMs) + ";captureMs="
+           + std::to_string(stats.lastCaptureMs));
+    report("capture-latency-samples", "12", std::to_string(latencyMs.size()),
+           latencyOk ? BPS_OK : BPS_ERR_INTERNAL, 0);
+    if (!latencyMs.empty()) {
+        std::sort(latencyMs.begin(), latencyMs.end());
+        const size_t last = latencyMs.size() - 1;
+        char summary[160];
+        std::snprintf(summary, sizeof(summary),
+                      "samples=%zu;p50Ms=%.3f;p95Ms=%.3f;p99Ms=%.3f;maxMs=%.3f",
+                      latencyMs.size(), latencyMs[last / 2], latencyMs[(last * 95) / 100],
+                      latencyMs[(last * 99) / 100], latencyMs[last]);
+        report("latency-summary", "percentiles-available", "percentiles-available", BPS_OK, 0, summary);
+    }
+    bpsSetLogCallback(nullptr, nullptr);
+    const bool logsOk = logRc == BPS_OK && g_matrixLogCount.load() > 0
+        && g_matrixRequestLogs.load() > 0 && g_matrixBadLogs.load() == 0;
+    report("structured-log", logsOk ? "valid" : "invalid", logsOk ? "valid" : "invalid", logRc, 0,
+           "events=" + std::to_string(g_matrixLogCount.load()) + ";requestEvents="
+           + std::to_string(g_matrixRequestLogs.load()) + ";bad=" + std::to_string(g_matrixBadLogs.load()));
+    char counts[160];
+    std::snprintf(counts, sizeof(counts), "success=%d;empty=%d;timeout=%d;cancel=%d;device=%d;logEvents=%d",
+                  successCount, emptyCount, timeoutCount, cancelCount, deviceCount, g_matrixLogCount.load());
+    report("outcome-counts", "all-observed", "all-observed", BPS_OK, 0, counts);
+    writeResults(rows, format);
+    std::fprintf(stderr, "MOCK MATRIX %s: %d failures\n", failures == 0 ? "PASS" : "FAIL", failures);
+    return failures == 0 ? 0 : 1;
+}
+
+int runHealthCheck(const BpsDeviceConfig& cfg, const std::string& calibration,
+                   const std::string& format)
+{
+    std::vector<MatrixResult> rows;
+    int failures = 0, skips = 0;
+    auto record = [&](const char* name, const std::string& expected,
+                      const std::string& actual, int rc, long long elapsed,
+                      const char* result = "PASS") {
+        if (std::strcmp(result, "FAIL") == 0) ++failures;
+        if (std::strcmp(result, "SKIP") == 0) ++skips;
+        rows.push_back({name, expected, actual, elapsed, result, rc, ""});
+    };
+    const long long started = steadyMs();
+    BpsHandle h = bpsCreate(&cfg);
+    int createRc = h == BPS_INVALID_HANDLE ? BPS_ERR_DEVICE : BPS_OK;
+    record("device-create", "valid", h == BPS_INVALID_HANDLE ? "invalid" : "valid",
+           createRc, steadyMs() - started, h == BPS_INVALID_HANDLE ? "FAIL" : "PASS");
+    if (h == BPS_INVALID_HANDLE) {
+        if (format != "text") writeResults(rows, format);
+        return 1;
+    }
+
+    const long long loadStart = steadyMs();
+    const int loadRc = bpsLoadCalibration(h, calibration.c_str(), 1.0);
+    record("calibration-load", "0", std::to_string(loadRc), loadRc, steadyMs() - loadStart,
+           loadRc == BPS_OK ? "PASS" : "FAIL");
+    BpsDeviceSnapshot snapshot{};
+    snapshot.structSize = sizeof(snapshot);
+    const int snapshotRc = bpsGetDeviceInfo(h, &snapshot);
+    record("cached-device", "0/nonempty", std::to_string(snapshotRc) + "/" + snapshot.camera.serialNumber,
+           snapshotRc, 0, snapshotRc == BPS_OK && snapshot.camera.serialNumber[0] ? "PASS" : "FAIL");
+    const bool serialKnown = snapshot.calibrationSerialNumber[0] != '\0';
+    const bool serialMatches = serialKnown
+        && std::strcmp(snapshot.calibrationSerialNumber, snapshot.camera.serialNumber) == 0;
+    record("calibration-serial", serialKnown ? "match" : "unknown", serialKnown
+           ? (serialMatches ? "match" : "mismatch") : "unknown", snapshotRc, 0,
+           serialMatches ? "PASS" : (serialKnown ? "FAIL" : "SKIP"));
+    BpsHealthStatus health{};
+    health.structSize = sizeof(health);
+    const int healthRc = bpsGetHealthStatus(h, &health);
+    const bool cachedReady = healthRc == BPS_OK && health.deviceOpen == 1
+        && health.projectorReady == 1 && health.calibrationLoaded == 1;
+    record("cached-health", "device/projector/calibration=1", std::to_string(healthRc) + "/"
+           + std::to_string(health.deviceOpen) + "/" + std::to_string(health.projectorReady)
+           + "/" + std::to_string(health.calibrationLoaded), healthRc, 0, cachedReady ? "PASS" : "FAIL");
+    record("event-loop", "1", std::to_string(health.eventLoopOk), healthRc, 0,
+           health.eventLoopOk == 1 ? "PASS" : "FAIL");
+
+    if (loadRc == BPS_OK) {
+        bpsRegisterFrameCallback(h, onFrame, nullptr);
+        g_frameCount.store(0);
+        g_frameFps.store(0.0);
+        const long long previewStart = steadyMs();
+        int previewRc = bpsStartPreview(h);
+        if (previewRc == BPS_OK) {
+            pollLoop(h, 2000, false, [] { return g_frameCount.load() > 0; });
+            const int frames = g_frameCount.load();
+            const bool previewOk = frames > 0 && g_frameFps.load() > 0.0 && bpsIsPreviewing(h) == 1;
+            record("preview", "frames>0/fps>0/running=1", std::to_string(frames) + "/"
+                   + std::to_string(g_frameFps.load()) + "/" + std::to_string(bpsIsPreviewing(h)),
+                   previewRc, steadyMs() - previewStart, previewOk ? "PASS" : "FAIL");
+            previewRc = bpsStopPreview(h);
+            record("preview-stop", "0/running=0", std::to_string(previewRc) + "/"
+                   + std::to_string(bpsIsPreviewing(h)), previewRc, 0,
+                   previewRc == BPS_OK && bpsIsPreviewing(h) == 0 ? "PASS" : "FAIL");
+            drainPendingEvents();
+        } else {
+            record("preview", "frames>0", std::to_string(previewRc), previewRc,
+                   steadyMs() - previewStart, "FAIL");
+        }
+
+        constexpr uint32_t cameraTriggerMask = BPS_CAMERA_FIELD_TRIGGER_SOURCE
+            | BPS_CAMERA_FIELD_TRIGGER_ACTIVATION | BPS_CAMERA_FIELD_CAPTURE_MODE;
+        // 用会话解析出的触发源/极性（SW→Line0、CDM→Line1，采集必须下降沿），
+        // 硬编码 Line0 在 CDM 相机上会被拒绝，同步采集项永远无法验证。
+        const int trigSource = (snapshotRc == BPS_OK && snapshot.cameraTriggerSource > 0)
+                                   ? snapshot.cameraTriggerSource : BPS_TRIG_SOURCE_LINE0;
+        const int trigActivation = (snapshotRc == BPS_OK
+                                    && (snapshot.cameraTriggerActivation == BPS_TRIG_ACTIVATION_RISING
+                                        || snapshot.cameraTriggerActivation == BPS_TRIG_ACTIVATION_FALLING))
+                                       ? snapshot.cameraTriggerActivation : BPS_TRIG_ACTIVATION_RISING;
+        BpsCameraParams cameraTrigger{};
+        cameraTrigger.structSize = sizeof(cameraTrigger);
+        cameraTrigger.validFields = cameraTriggerMask;
+        cameraTrigger.triggerSource = trigSource;
+        cameraTrigger.triggerActivation = trigActivation;
+        cameraTrigger.captureMode = BPS_CAPTURE_MODE_HARDWARE;
+        const int cameraTriggerRc = bpsSetCameraParamsV2(h, &cameraTrigger);
+        BpsCameraParams cameraReadback{};
+        cameraReadback.structSize = sizeof(cameraReadback);
+        const int cameraReadbackRc = bpsGetCameraParamsV2(h, &cameraReadback);
+        const bool cameraTriggerOk = cameraTriggerRc == BPS_OK && cameraReadbackRc == BPS_OK
+            && (cameraReadback.appliedFields & cameraTriggerMask) == cameraTriggerMask
+            && cameraReadback.triggerSource == trigSource
+            && cameraReadback.triggerActivation == trigActivation
+            && cameraReadback.captureMode == BPS_CAPTURE_MODE_HARDWARE;
+        record("camera-hardware-trigger", std::to_string(trigSource) + "/"
+               + std::to_string(trigActivation) + "/"
+               + std::to_string(BPS_CAPTURE_MODE_HARDWARE),
+               std::to_string(cameraTriggerRc) + "/" + std::to_string(cameraReadbackRc) + "/"
+               + std::to_string(cameraReadback.triggerSource) + "/"
+               + std::to_string(cameraReadback.triggerActivation) + "/"
+               + std::to_string(cameraReadback.captureMode),
+               cameraTriggerRc == BPS_OK ? cameraReadbackRc : cameraTriggerRc, 0,
+               cameraTriggerOk ? "PASS" : (cameraTriggerRc == BPS_ERR_UNSUPPORTED ? "SKIP" : "FAIL"));
+
+        constexpr uint32_t projectorTriggerMask = BPS_PROJECTOR_FIELD_TRIGGER_SOURCE
+            | BPS_PROJECTOR_FIELD_TRIGGER_ACTIVATION;
+        BpsProjectorParams projectorTrigger{};
+        projectorTrigger.structSize = sizeof(projectorTrigger);
+        projectorTrigger.validFields = projectorTriggerMask;
+        projectorTrigger.triggerSource = BPS_PROJECTOR_TRIGGER_INTERNAL;
+        projectorTrigger.triggerActivation = BPS_TRIG_ACTIVATION_RISING;
+        const int projectorTriggerRc = bpsSetProjectorParamsV2(h, &projectorTrigger);
+        BpsProjectorParams projectorReadback{};
+        projectorReadback.structSize = sizeof(projectorReadback);
+        const int projectorReadbackRc = bpsGetProjectorParamsV2(h, &projectorReadback);
+        const bool projectorTriggerOk = projectorTriggerRc == BPS_OK && projectorReadbackRc == BPS_OK
+            && (projectorReadback.appliedFields & projectorTriggerMask) == projectorTriggerMask
+            && projectorReadback.triggerSource == BPS_PROJECTOR_TRIGGER_INTERNAL
+            && projectorReadback.triggerActivation == BPS_TRIG_ACTIVATION_RISING;
+        record("projector-trigger", std::to_string(BPS_PROJECTOR_TRIGGER_INTERNAL) + "/"
+               + std::to_string(BPS_TRIG_ACTIVATION_RISING),
+               std::to_string(projectorTriggerRc) + "/" + std::to_string(projectorReadbackRc) + "/"
+               + std::to_string(projectorReadback.triggerSource) + "/"
+               + std::to_string(projectorReadback.triggerActivation),
+               projectorTriggerRc == BPS_OK ? projectorReadbackRc : projectorTriggerRc, 0,
+               projectorTriggerOk ? "PASS" : (projectorTriggerRc == BPS_ERR_UNSUPPORTED ? "SKIP" : "FAIL"));
+
+        if (cameraTriggerOk && projectorTriggerOk) {
+            // 真机点云约 15 万点；缓冲不足时 copyCloud 截断并返回 BPS_ERR_BUSY。
+            constexpr int kHealthCloudCapacity = 1000000;
+            std::vector<float> xyz(static_cast<size_t>(kHealthCloudCapacity) * 3);
+            BpsCloudBuffer cloud{};
+            cloud.structSize = sizeof(cloud);
+            cloud.xyz = xyz.data();
+            cloud.capacity = kHealthCloudCapacity;
+            const long long captureStart = steadyMs();
+            const int captureRc = bpsCaptureOneShot(h, BPS_MODE_ONESHOT_SKIP_FIRST, 15000, &cloud);
+            const bool captureOk = captureRc == BPS_OK && cloud.count > 0;
+            record("hard-trigger-oneshot", "0/points>0", std::to_string(captureRc) + "/"
+                   + std::to_string(cloud.count), captureRc, steadyMs() - captureStart,
+                   captureOk ? "PASS" : (captureRc == BPS_ERR_UNSUPPORTED ? "SKIP" : "FAIL"));
+        } else {
+            const bool triggerSkipped = cameraTriggerRc == BPS_ERR_UNSUPPORTED
+                || projectorTriggerRc == BPS_ERR_UNSUPPORTED;
+            record("hard-trigger-oneshot", "trigger-configured", "trigger-unavailable",
+                   cameraTriggerRc == BPS_OK ? projectorTriggerRc : cameraTriggerRc, 0,
+                   triggerSkipped ? "SKIP" : "FAIL");
+        }
+    } else {
+        record("preview", "calibration-loaded", "unavailable", loadRc, 0, "SKIP");
+        record("hard-trigger-oneshot", "calibration-loaded", "unavailable", loadRc, 0, "SKIP");
+    }
+
+    const int finalHealthRc = bpsGetHealthStatus(h, &health);
+    const int projector = bpsGetProjectorStateV2(h);
+    const bool finalOk = finalHealthRc == BPS_OK && health.reconRunning == 0
+        && health.previewing == 0 && projector == BPS_PROJECTOR_STATE_STOPPED;
+    record("final-state", "recon=0/preview=0/projector=stopped", std::to_string(finalHealthRc) + "/"
+           + std::to_string(health.reconRunning) + "/" + std::to_string(health.previewing)
+           + "/" + std::to_string(projector), finalHealthRc, 0, finalOk ? "PASS" : "FAIL");
+    const std::string error = bpsGetLastError(h);
+    bpsDestroy(h);
+    if (format == "text") {
+        for (const auto& row : rows) {
+            std::printf("[%s] health %-24s expected=%s actual=%s elapsed=%lldms rc=%d\n",
+                        row.result.c_str(), row.test.c_str(), row.expected.c_str(), row.actual.c_str(),
+                        row.elapsedMs, row.rc);
+        }
+    } else {
+        writeResults(rows, format);
+    }
+    if (failures > 0) std::fprintf(stderr, "HEALTH FAIL: %s\n", error.c_str());
+    const int rc = failures > 0 ? 1 : (skips > 0 ? 2 : 0);
+    std::fprintf(stderr, "HEALTH %s: %d failures, %d skips\n", rc == 0 ? "PASS" : (rc == 1 ? "FAIL" : "SKIP"), failures, skips);
+    return rc;
+}
+
 } // namespace
 
 static int runBody(int argc, char** argv)
 {
-    std::printf("[step] QCoreApplication ok\n");
-
-    char version[32] = {0};
-    bpsSdkVersion(version, sizeof(version));
-    std::printf("BPSSDK version %s\n", version);
-
     bool withEventLoop = false;
     bool qtOnly        = false;
+    bool mockMode      = false;
+    bool matrix        = false;
+    bool health        = false;
+    std::string format = "json";
+    bool formatExplicit = false;
     int  stressCount   = 0;
     int  onlineSeconds = 0;
     SubCommands subs;
@@ -482,6 +1152,21 @@ static int runBody(int argc, char** argv)
             /* 由 main 处理，这里只是跳过，避免被当成位置参数 */
         } else if (std::strcmp(argv[i], "--qt-only") == 0) {
             qtOnly = true;
+        } else if (std::strcmp(argv[i], "--mock") == 0) {
+            mockMode = true;
+        } else if (std::strcmp(argv[i], "--matrix") == 0) {
+            matrix = true;
+        } else if (std::strcmp(argv[i], "--matrix-no-qt") == 0) {
+            matrix = true;
+        } else if (std::strcmp(argv[i], "--health") == 0) {
+            health = true;
+        } else if (std::strcmp(argv[i], "--format") == 0 && i + 1 < argc) {
+            format = argv[++i];
+            formatExplicit = true;
+            if (format != "json" && format != "csv") {
+                std::fprintf(stderr, "invalid --format '%s' (expected json or csv)\n", format.c_str());
+                return 1;
+            }
         } else if (std::strcmp(argv[i], "--stress") == 0 && i + 1 < argc) {
             stressCount = std::atoi(argv[++i]);
         } else if (std::strcmp(argv[i], "--online") == 0 && i + 1 < argc) {
@@ -507,9 +1192,16 @@ static int runBody(int argc, char** argv)
         std::printf("[qt-only] returning without any bps* call\n");
         return 0;
     }
+    if (matrix) {
+        return runMockMatrix(QCoreApplication::instance() != nullptr, format);
+    }
+
+    char version[32] = {0};
+    bpsSdkVersion(version, sizeof(version));
+    if (!health || !formatExplicit) std::printf("BPSSDK version %s\n", version);
 
     // ── 无参数且无子命令：仅枚举相机 ──
-    if (args.empty() && !subs.any()) {
+    if (args.empty() && !subs.any() && !health && stressCount <= 0 && onlineSeconds <= 0) {
         printUsage(argv[0]);
         std::printf("[step] calling bpsEnumerateCameras...\n");
         BpsDeviceInfo infos[16];
@@ -523,6 +1215,10 @@ static int runBody(int argc, char** argv)
                         infos[i].modelName, infos[i].interfaceType, infos[i].ipAddress);
         }
         return (found < 0) ? 2 : 0;
+    }
+
+    if (mockMode && args.size() < 3 && (health || stressCount > 0 || onlineSeconds > 0)) {
+        args = {"MOCK-NORMAL", "MOCK-PROJECTOR", "mock-calibration.xml"};
     }
 
     if (args.size() < 3) {
@@ -551,11 +1247,16 @@ static int runBody(int argc, char** argv)
     cfg.framesPerBatch        = (args.size() > 6) ? std::atoi(args[6].c_str()) : 9;
 
     const std::string calibXml = args[2];
+    if (health) {
+        return runHealthCheck(cfg, calibXml, formatExplicit ? format : "text");
+    }
 
-    std::printf("config: camSN=%s projSN=%s projTag=%d trigger=%d expose=%dus frames=%d\n",
-                cfg.cameraSerialNumber, cfg.projectorSerialNumber, cfg.projectorPatternIndex,
-                cfg.projectorTrigger, cfg.exposureUs, cfg.framesPerBatch);
-    std::printf("calib : %s\n", calibXml.c_str());
+    if (!health || !formatExplicit) {
+        std::printf("config: camSN=%s projSN=%s projTag=%d trigger=%d expose=%dus frames=%d\n",
+                    cfg.cameraSerialNumber, cfg.projectorSerialNumber, cfg.projectorPatternIndex,
+                    cfg.projectorTrigger, cfg.exposureUs, cfg.framesPerBatch);
+        std::printf("calib : %s\n", calibXml.c_str());
+    }
 
     // ── 1.1.0 四子命令：各自 fresh session，任一失败即非 0 退出 ──
     if (subs.any()) {
@@ -580,6 +1281,8 @@ static int runBody(int argc, char** argv)
     // ── 仅做开/关设备压力测试（P1 验收：20 次不泄漏句柄、不残留 HID）──
     if (stressCount > 0) {
         int failures = 0;
+        int callbackFailures = 0;
+        int destroyedFailures = 0;
         for (int i = 0; i < stressCount; ++i) {
             BpsHandle h = bpsCreate(&cfg);
             if (h == BPS_INVALID_HANDLE) {
@@ -587,12 +1290,34 @@ static int runBody(int argc, char** argv)
                 ++failures;
                 continue;
             }
+            const int cloudId = bpsRegisterCloudCallback(h, onCloud, nullptr);
+            const int statusId = bpsRegisterStatusCallback(h, onStatus, nullptr);
+            const int frameId = bpsRegisterFrameCallback(h, onFrame, nullptr);
+            if (cloudId <= 0 || statusId <= 0 || frameId <= 0) {
+                ++callbackFailures;
+            }
+            if (bpsUnregisterCloudCallback(h, cloudId) != BPS_OK
+                || bpsUnregisterStatusCallback(h, statusId) != BPS_OK
+                || bpsUnregisterFrameCallback(h, frameId) != BPS_OK) {
+                ++callbackFailures;
+            }
+            if (bpsUnregisterCloudCallback(h, cloudId) != BPS_ERR_INVALID_ARGUMENT
+                || bpsUnregisterStatusCallback(h, statusId) != BPS_ERR_INVALID_ARGUMENT
+                || bpsUnregisterFrameCallback(h, frameId) != BPS_ERR_INVALID_ARGUMENT) {
+                ++callbackFailures;
+            }
             bpsDestroy(h);
-            std::printf("stress[%d] ok\n", i);
+            BpsHealthStatus destroyedHealth{};
+            destroyedHealth.structSize = sizeof(destroyedHealth);
+            if (bpsGetHealthStatus(h, &destroyedHealth) != BPS_ERR_INVALID_HANDLE) {
+                ++destroyedFailures;
+            }
+            std::printf("stress[%d] ok callbacks=%d/%d/%d\n", i, cloudId, statusId, frameId);
             std::fflush(stdout);
         }
-        std::printf("stress done: %d iterations, %d failures\n", stressCount, failures);
-        return failures == 0 ? 0 : 6;
+        std::printf("stress done: %d iterations, %d failures, %d callback failures, %d destroyed-handle failures\n",
+                    stressCount, failures, callbackFailures, destroyedFailures);
+        return failures == 0 && callbackFailures == 0 && destroyedFailures == 0 ? 0 : 6;
     }
 
     // ── 完整 OneShot 链路 ──
@@ -609,9 +1334,39 @@ static int runBody(int argc, char** argv)
         return 4;
     }
 
-    char trigger[32] = {0};
-    bpsGetTriggerSource(h, trigger, sizeof(trigger));
-    std::printf("resolved trigger source: '%s'\n", trigger);
+    BpsDeviceSnapshot device{};
+    device.structSize = sizeof(device);
+    if (bpsGetDeviceInfo(h, &device) == 0) {
+        std::printf("resolved trigger source: %d, activation: %d\n",
+                    device.cameraTriggerSource, device.cameraTriggerActivation);
+        std::printf("camera: %s %s %dx%d ip=%s projector=%s fw=%s\n",
+                    device.camera.serialNumber, device.camera.modelName,
+                    device.cameraWidth, device.cameraHeight, device.camera.ipAddress,
+                    device.projector.serialNumber, device.projector.firmwareVersion);
+    } else {
+        std::printf("device snapshot unavailable: %s\n", bpsGetLastError(h));
+    }
+
+    BpsCameraParams camParams{};
+    camParams.structSize = sizeof(camParams);
+    if (bpsGetCameraParamsV2(h, &camParams) == BPS_OK) {
+        std::printf("camera params: exposure=%.0fus gain=%.2f triggerSource=%d activation=%d captureMode=%d\n",
+                    camParams.exposureUs, camParams.gainDb, camParams.triggerSource,
+                    camParams.triggerActivation, camParams.captureMode);
+    } else {
+        std::printf("camera params unavailable: %s\n", bpsGetLastError(h));
+    }
+
+    BpsProjectorParams projParams{};
+    projParams.structSize = sizeof(projParams);
+    if (bpsGetProjectorParamsV2(h, &projParams) == BPS_OK) {
+        std::printf("projector params: pattern=%d exposure=%dus framePeriod=%dus trigger=%d/%d led=%d/%d/%d\n",
+                    projParams.patternIndex, projParams.exposureUs, projParams.framePeriodUs,
+                    projParams.triggerSource, projParams.triggerActivation,
+                    projParams.ledCurrent[0], projParams.ledCurrent[1], projParams.ledCurrent[2]);
+    } else {
+        std::printf("projector params unavailable: %s\n", bpsGetLastError(h));
+    }
 
     bpsRegisterStatusCallback(h, onStatus, nullptr);
     const int cloudSub = bpsRegisterCloudCallback(h, onCloud, nullptr);
@@ -741,12 +1496,18 @@ int main(int argc, char** argv)
     std::setvbuf(stdout, nullptr, _IONBF, 0);
 
     bool leakApp = false;
+    bool noQt = false;
     for (int i = 1; i < argc; ++i) {
         if (std::strcmp(argv[i], "--leak-app") == 0) {
             leakApp = true;
+        } else if (std::strcmp(argv[i], "--matrix-no-qt") == 0) {
+            noQt = true;
         }
     }
 
+    if (noQt) {
+        return runBody(argc, argv);
+    }
     if (leakApp) {
         new QCoreApplication(argc, argv);   // 故意泄漏
         return runBody(argc, argv);
