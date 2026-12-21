@@ -9,6 +9,15 @@ kV 标记球检测/跟踪暂不纳入本 SDK 的交付范围。
 
 当前版本 **1.2.0**，三个 ABI 独立：`sgrt=1 / bps=2 / reg=2`。公共 C 头位于 `include/sgrt/`（伞头 `SgrtSdk.h`）；托管层为 `SgrtSdk`（net8.0）与 `SgrtSdk.Wpf`（net8.0-windows）。
 
+## 下载
+
+预编译交付包见 [Releases](https://github.com/nin-yu/SGRTSDK/releases)：
+
+- `SGRTSdk-1.2.0.zip`：完整交付包（DLL、公共 C 头、导入库、托管层、示例、文档、许可证）
+- `SGRTSdk-1.2.0.zip.sha256`：归档 SHA256 校验值
+
+解压后直接调用：外部 qmake 工程 `include(SGRTSdk.pri)`；C# 引用 `lib/net8.0-windows/SgrtSdk.dll`；Python 参考 `examples/python/`。
+
 ## 目录
 
 ```text
